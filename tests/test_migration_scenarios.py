@@ -48,10 +48,31 @@ FILES_THE_MOTION_PLUGIN_PATCHES = frozenset(
     {"extras/resonance_tester.py", "toolhead.py", "extras/shaper_calibrate.py"}
 )
 
+# Snapmaker moved lines that the released filament detect, RFID reader and two resonance
+# fragments sit on in 2.1, so a printer on 2.1 refused them and has nothing of theirs to migrate
+# in these files.
+FIRMWARE_NEWER_THAN_THE_RELEASED_FRAGMENTS_FIT = frozenset({"2.1.0.157"})
+FILES_FIRMWARE_2_1_MOVED_UNDER_THEM = frozenset(
+    {"extras/filament_detect.py", "extras/fm175xx_reader.py", "extras/resonance_tester.py"}
+)
+
+
+def firmware_the_released_fragments_fit(klipper_name: str) -> frozenset[str]:
+    too_old = (
+        frozenset()
+        if klipper_name in FILES_THE_MOTION_PLUGIN_PATCHES
+        else FIRMWARE_OLDER_THAN_THOSE_PLUGINS_EVER_FITTED
+    )
+    too_new = (
+        FIRMWARE_NEWER_THAN_THE_RELEASED_FRAGMENTS_FIT
+        if klipper_name in FILES_FIRMWARE_2_1_MOVED_UNDER_THEM
+        else frozenset()
+    )
+    return EVERY_FIRMWARE_A_PRINTER_RUNS - too_old - too_new
+
+
 PRINTERS_THE_FIELD_HOLDS = {
-    klipper_name: EVERY_FIRMWARE_A_PRINTER_RUNS
-    if klipper_name in FILES_THE_MOTION_PLUGIN_PATCHES
-    else EVERY_FIRMWARE_A_PRINTER_RUNS - FIRMWARE_OLDER_THAN_THOSE_PLUGINS_EVER_FITTED
+    klipper_name: firmware_the_released_fragments_fit(klipper_name)
     for klipper_name in BASE_PACKAGE_OWNING
 }
 

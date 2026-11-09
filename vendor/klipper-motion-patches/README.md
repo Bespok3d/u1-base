@@ -13,7 +13,7 @@ A separate work, aggregated with this repository. Not covered by this repository
 ## What it is
 
 Eight patches that the three motion plugins of the U1 Base Layer apply to the Klipper source on
-the printer. What
+the printer, two of them also in a version for Snapmaker firmware 2.1. What
 they carry is upstream Klipper: commits by Kevin O'Connor, MRX8024 and Dmitry Butyugin, plus one
 Snapmaker specific fixup written by paxx12 for the overlay named above.
 
@@ -42,3 +42,10 @@ three, `04a_resonance_sweeping.patch`, `04b_shaper_calibrate.patch` and
 project, in this repository's first commit on 2026-06-05, into one file per patched file, so the
 daemon can apply and roll them back individually. Each of the three keeps the original `From`, author and `Subject` header of Dmitry
 Butyugin's upstream commit, and the hunks inside them are unchanged.
+
+Two more were made by the Bespok3d project on 2026-11-09 for Snapmaker firmware 2.1, and each says
+so in its header. `01_resonance_chip_fix-v2.1.patch` is `01_resonance_chip_fix.patch` without the
+accelerometer lookup hunk, because firmware 2.1 already looks a chip up by its own name first.
+`04a_resonance_sweeping-v2.1.patch` is `04a_resonance_sweeping.patch` with one hunk's context lines
+moved to sit after the accelerometer check that firmware 2.1 added; the lines it adds and removes
+are unchanged.

@@ -14,7 +14,8 @@ Upstream Klipper resonance measurement fixes the stock firmware predates, plus o
 These fragments come from the Extended Firmware overlay `11-patch-klipper`, GPL-3.0-only, and stay
 under that licence. The licence text and the provenance note are in `vendor/klipper-motion-patches/`
 at the root of this repository. They were carried here unchanged from the `klipper-motion` plugin,
-which used to apply them itself.
+which used to apply them itself. The versions made for Snapmaker firmware 2.1 were adjusted by the
+Bespok3d project on 2026-11-09, as that note records.
 
 Upstream: https://github.com/Klipper3d/klipper
 

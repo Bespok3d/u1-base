@@ -28,6 +28,8 @@ present.
 | 1.5.1.2 | Snapmaker's own firmware download, linked from their release notes |
 | 1.5.2.13 | Snapmaker's own firmware download, linked from their release notes |
 | 1.6.0.267 | read off a U1 running it, because Snapmaker's release notes list the 1.6.0 page but serve no download for it yet |
+| 2.0.0.205 | read off a U1 running it |
+| 2.1.0.157 | Snapmaker's own firmware image, checked against the checksum their update server publishes for it |
 
 Snapmaker's GitHub mirrors (`Snapmaker/u1-klipper`, `Snapmaker/u1-moonraker`) would be the obvious
 source, but they are published late and skip releases, so they cannot be what the proof stands on.

@@ -12,13 +12,21 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 PATCH_DIR = PLUGIN_ROOT / "files" / "patches"
 KLIPPER_PATH = "klippy/extras/fm175xx_reader.py"
 
-# Snapmaker rewrote this driver in 1.4.0 and every firmware since has taken the same
-# fragment, so the newer one is named as everything but the firmware that came before it.
+# Snapmaker rewrote this driver in 1.4.0 and every firmware up to 2.0 has taken the same
+# fragment, so that one is named as everything but the firmware on either side of it. 2.1 added
+# state right beside one of the doors, so the lines around it moved and 2.1 takes a fragment of its
+# own.
 FIRMWARE_BEFORE_THE_REWRITE = "1.3.0.168"
+FIRMWARE_WITH_FIRST_SCAN_FAIL_FAST = "2.1.0.157"
+FIRMWARE_WITH_A_FRAGMENT_OF_ITS_OWN = {
+    FIRMWARE_BEFORE_THE_REWRITE,
+    FIRMWARE_WITH_FIRST_SCAN_FAIL_FAST,
+}
 
 FRAGMENT_FITS = {
     "fm175xx_reader-v1.3.patch": {FIRMWARE_BEFORE_THE_REWRITE},
-    "fm175xx_reader-v1.4.246.patch": set(FIRMWARE_RELEASES) - {FIRMWARE_BEFORE_THE_REWRITE},
+    "fm175xx_reader-v1.4.246.patch": set(FIRMWARE_RELEASES) - FIRMWARE_WITH_A_FRAGMENT_OF_ITS_OWN,
+    "fm175xx_reader-v2.1.patch": {FIRMWARE_WITH_FIRST_SCAN_FAIL_FAST},
 }
 
 DOORS = (
