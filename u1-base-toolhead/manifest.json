@@ -1,7 +1,7 @@
 {
   "name": "u1-base-toolhead",
   "title": "U1 Base: toolhead",
-  "version": "0.1.1-pre",
+  "version": "0.1.1",
   "author": "bespoked",
   "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-toolhead/doc/LICENSE",
   "description": "Part of the U1 Base Layer. It brings the printer's motion planner up to date with newer Klipper code, so fast moves stay accurate and a little quieter.\n\nWhat changes:\n• Improved cornering maths keeps fast direction changes accurate.\n• A move can ask the planner to hold the speed down going into the next corner.\n• The planner reacts a touch sooner, trimming small stutters on detailed models.\n\nInstall this because a plugin you want asks for it. Under the hood it edits Klipper's own program files on the printer. Uninstalling puts the originals back, and it re-applies itself after a firmware update. Snapmaker U1 only.",
