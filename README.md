@@ -37,6 +37,11 @@ Plugins:
 - **u1-base-shaper-calibrate** - Carries upstream Klipper's low-frequency handling into Snapmaker's
   `extras/shaper_calibrate.py`, so the sweeping-vibrations data is scored correctly. A behaviour
   replacement.
+- **u1-base-pid-calibrate** - Carries upstream Klipper's PID calibration fixes into Snapmaker's
+  `extras/pid_calibrate.py`: the gain worked out from the real heater power swing, and a smaller
+  test swing around the target. A behaviour replacement.
+- **u1-base-shaper-defs** - Carries upstream Klipper's corrected EI, 2HUMP_EI and 3HUMP_EI input
+  shaper maths into Snapmaker's `extras/shaper_defs.py`. A behaviour replacement.
 
 ## Layout
 
@@ -93,7 +98,7 @@ Bespok3d's own code in this repository is under the repository licence below. No
 or package is vendored here: each plugin ships only a small unified diff against one of Snapmaker's
 own Klipper source files (`extras/print_task_config.py`, `extras/fm175xx_reader.py`,
 `extras/filament_detect.py`, `extras/resonance_tester.py`, `toolhead.py`,
-`extras/shaper_calibrate.py`), never a copy of that file itself. At install time the daemon fetches
+`extras/shaper_calibrate.py`, `extras/pid_calibrate.py`, `extras/shaper_defs.py`), never a copy of that file itself. At install time the daemon fetches
 the printer's own current copy of the target file as the pristine baseline and applies the diff over
 it, so nothing of Snapmaker's is stored, redistributed, or built in this repository, only the delta a
 plugin adds.

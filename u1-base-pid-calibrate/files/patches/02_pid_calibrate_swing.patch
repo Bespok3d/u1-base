@@ -1,0 +1,36 @@
+From 3ce421bae56761e12e198948668534540f8768de Mon Sep 17 00:00:00 2001
+From: Timofey Titovets <nefelim4ag@gmail.com>
+Date: Fri, 16 Oct 2026 18:25:40 +0200
+Subject: [PATCH] pid_calibrate: Reduce hysteresis 5 -> 2.5
+
+With corrected calculations, the new PID values are a bit loose
+in comparison to the old calculations.
+Hysteresis in general shifts the output from "real" value towards
+some imaginary numbers.
+Regardless, for some heaters, large hysteresis can screw up results.
+Towards much larger Kd then actually necessary.
+
+Trade it back with reduced hysteresis in half.
+
+Signed-off-by: Timofey Titovets <nefelim4ag@gmail.com>
+
+Bespok3d: context lines rebased onto Snapmaker's pid_calibrate.py, the change is upstream's.
+---
+ klippy/extras/pid_calibrate.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/klippy/extras/pid_calibrate.py b/klippy/extras/pid_calibrate.py
+--- a/klippy/extras/pid_calibrate.py
++++ b/klippy/extras/pid_calibrate.py
+@@ -86,7 +86,7 @@
+             except Exception as e:
+                 logging.warning("Failed to save PID parameters to JSON: %s", str(e))
+ 
+-TUNE_PID_DELTA = 5.0
++TUNE_PID_DELTA = 2.5
+ 
+ class ControlAutoTune:
+     def __init__(self, heater, target):
+-- 
+2.54.0 (Apple Git-157)
+

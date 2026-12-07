@@ -1,0 +1,75 @@
+{
+  "name": "u1-base-shaper-defs",
+  "title": "U1 Base: shaper definitions",
+  "version": "0.1.0",
+  "author": "bespoked",
+  "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-shaper-defs/doc/LICENSE",
+  "description": "Part of the U1 Base Layer. It updates the printer's EI, 2HUMP_EI and 3HUMP_EI input shapers to the newer Klipper definitions, which cancel vibration better.\n\nWhat changes:\n• The three EI shapers use the newer, numerically tuned Klipper definitions.\n\nRun input shaper calibration again after installing to get the most out of it. Install this because a plugin you want asks for it. Under the hood it edits Klipper's own program files on the printer. Uninstalling puts the originals back, and it re-applies itself after a firmware update. Snapmaker U1 only.",
+  "tagline": "Newer Klipper EI input shapers, for less ringing.",
+  "category": "tuning",
+  "channel": "stable",
+  "printer_specific": true,
+  "changelog": "doc/CHANGELOG.md",
+  "published_at": "2026-12-07",
+  "updated_at": "2026-12-07",
+  "source": "https://github.com/Bespok3d/u1-base",
+  "homepage": null,
+  "publisher": "PLACEHOLDER",
+  "min_daemon_version": "0.14.0",
+  "provides": [
+    {
+      "service": "u1-base-shaper-defs"
+    }
+  ],
+  "require": [
+    {
+      "service": "migrate-patch",
+      "cardinality": "one"
+    }
+  ],
+  "conflicts": [],
+  "requires": {
+    "capabilities": [
+      "klipper-generic"
+    ],
+    "variables": []
+  },
+  "permissions": [
+    "klipper-source",
+    "restart"
+  ],
+  "install": {
+    "instrument": [
+      {
+        "class": "klipper-source",
+        "name": "extras/shaper_defs.py",
+        "variants": [
+          {
+            "when": {
+              "fw_min": "1.3.0"
+            },
+            "diff": "files/patches/01_shaper_defs_ei.patch"
+          }
+        ]
+      },
+      {
+        "class": "klipper-source",
+        "name": "extras/shaper_defs.py",
+        "variants": [
+          {
+            "when": {
+              "fw_min": "1.3.0"
+            },
+            "diff": "files/patches/02_shaper_defs_3hump_comma.patch"
+          }
+        ]
+      }
+    ],
+    "restart": [
+      "klipper"
+    ]
+  },
+  "conflict_resolutions": [],
+  "files": [],
+  "attributions": "# Attributions - u1-base-shaper-defs\n\n**Plugin author:** Dmitry Butyugin and iamthecage (upstream Klipper commits), packaged by Bespok3d\n\nUpstream Klipper input shaper definitions the stock firmware predates.\n\n| Upstream project | Author | Licence | Needed at runtime | Code ships in this package |\n| --- | --- | --- | --- | --- |\n| Klipper | Kevin O'Connor and the Klipper contributors | GPL-3.0 | yes | yes |\n| Updated EI, 2HUMP_EI and 3HUMP_EI shapers | Dmitry Butyugin | GPL-3.0 | yes | yes |\n| 3HUMP_EI matrix comma fix | iamthecage | GPL-3.0 | yes | yes |\n\nUpstream: https://github.com/Klipper3d/klipper\n\n"
+}

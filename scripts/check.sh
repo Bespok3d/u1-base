@@ -28,6 +28,8 @@ FD_DIR="$REPO_ROOT/u1-base-filament-detect"
 RT_DIR="$REPO_ROOT/u1-base-resonance-tester"
 TH_DIR="$REPO_ROOT/u1-base-toolhead"
 SC_DIR="$REPO_ROOT/u1-base-shaper-calibrate"
+PC_DIR="$REPO_ROOT/u1-base-pid-calibrate"
+SD_DIR="$REPO_ROOT/u1-base-shaper-defs"
 
 # Every package's tests import the shared support modules, which their conftest puts on sys.path at
 # run time. mypy reads neither conftest nor sys.path, so it is told the same directory here.
@@ -61,6 +63,14 @@ run_check "mypy (u1-base-toolhead)"   mypy_in_dir "$TH_DIR" tests
 run_check "pytest (u1-base-shaper-calibrate)" pytest_in_dir "$SC_DIR" tests
 run_check "ruff (u1-base-shaper-calibrate)"   ruff_in_dir "$SC_DIR" tests
 run_check "mypy (u1-base-shaper-calibrate)"   mypy_in_dir "$SC_DIR" tests
+
+run_check "pytest (u1-base-pid-calibrate)" pytest_in_dir "$PC_DIR" tests
+run_check "ruff (u1-base-pid-calibrate)"   ruff_in_dir "$PC_DIR" tests
+run_check "mypy (u1-base-pid-calibrate)"   mypy_in_dir "$PC_DIR" tests
+
+run_check "pytest (u1-base-shaper-defs)" pytest_in_dir "$SD_DIR" tests
+run_check "ruff (u1-base-shaper-defs)"   ruff_in_dir "$SD_DIR" tests
+run_check "mypy (u1-base-shaper-defs)"   mypy_in_dir "$SD_DIR" tests
 
 # The migration suite: what a printer carrying the old patching plugins goes through when the base
 # layer takes those files over. It covers the whole repo, so it sits beside the packages, not inside

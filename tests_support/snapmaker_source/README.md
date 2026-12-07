@@ -6,12 +6,12 @@ own file, for every firmware a U1 can be running, and those files are kept here 
 the gate needs no network and no second checkout, and a firmware Snapmaker later stops serving stays
 proved.
 
-One directory per firmware, named by the build number the printer reports. Inside it, the six files
+One directory per firmware, named by the build number the printer reports. Inside it, the eight files
 the base layer takes over, at the paths Klipper puts them:
 
 ```text
 1.5.0.344/klippy/toolhead.py
-1.5.0.344/klippy/extras/{filament_detect,fm175xx_reader,print_task_config,resonance_tester,shaper_calibrate}.py
+1.5.0.344/klippy/extras/{filament_detect,fm175xx_reader,pid_calibrate,print_task_config,resonance_tester,shaper_calibrate,shaper_defs}.py
 ```
 
 Adding a firmware here is all it takes to widen the proof: the tests read whatever directories are
@@ -45,10 +45,14 @@ python3 tools/harvest_snapmaker_source.py
 ```
 
 It reads their release notes, downloads any firmware image that is not already cached, opens the root
-filesystem inside it, and writes the six files here. It needs network and `unsquashfs`
+filesystem inside it, and writes the eight files here. It needs network and `unsquashfs`
 (`brew install squashfs`, `apt-get install squashfs-tools`). It names every release the release notes
 list but do not serve a download for yet, so a firmware that is announced before its image is up is
 reported rather than passed over.
 
 A firmware their download page does not serve, and that only exists on a printer, is copied off that
 printer instead and this table says so.
+
+`pid_calibrate.py` and `shaper_defs.py` were added later than the other six, for every firmware
+above: from Snapmaker's firmware downloads where the table says so, and for 1.6.0.267, 2.1.0.157 and
+2.2.0.261 from the same images or printer copies the row names. They are byte-identical on all ten.
