@@ -30,4 +30,5 @@ in. Nothing to configure.
   firmware update.
 - These fragments used to be applied by the `klipper-motion` plugin. They live here now, so a plugin
   that needs this file asks for this service instead of patching it itself.
-- Snapmaker U1. Fits firmware 1.3.0, 1.4.0 and 1.5.0.
+- Snapmaker U1, firmware 1.3.0 and later, proved on every release up to 2.2.0. Firmware 2.2.0 and
+  later get their own copy, which keeps Snapmaker's new corner speed limit for Z moves.

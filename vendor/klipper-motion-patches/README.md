@@ -42,3 +42,8 @@ three, `04a_resonance_sweeping.patch`, `04b_shaper_calibrate.patch` and
 project, in this repository's first commit on 2026-06-05, into one file per patched file, so the
 daemon can apply and roll them back individually. Each of the three keeps the original `From`, author and `Subject` header of Dmitry
 Butyugin's upstream commit, and the hunks inside them are unchanged.
+
+Four more files are rebases of these patches onto newer Snapmaker firmware, made by the Bespok3d
+project. Each keeps the original header and adds a note saying what was changed:
+`01_resonance_chip_fix-v2.1.patch` and `04a_resonance_sweeping-v2.1.patch` for firmware 2.1.0, and
+`02_toolhead_centripetal-v2.2.patch` and `03_toolhead_junction-v2.2.patch` for firmware 2.2.0.
