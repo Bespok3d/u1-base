@@ -108,8 +108,8 @@ target file as the pristine baseline, applies the diff, and restarts the named s
    to set up and no network: the gate fit-proves every patch against Snapmaker's own source for every
    firmware a printer can be running, and that source is vendored under
    `tests_support/snapmaker_source/` (see its README). The shared detectors come from the
-   `lib_bespok3d` submodule, which the gate finds by itself; `B3D_TOOLING` only needs setting if
-   yours lives somewhere else.
+   `@bespok3d/tooling` npm package (run `npm ci` once), which the gate finds by itself; `B3D_TOOLING`
+   only needs setting if yours lives somewhere else.
 5. **On a gate failure, fix the cause.** Never hand-wave a real smell away. If a detector is genuinely
    wrong about a line, the fix is a per-instance justified allow at the smell
    (`# gate-allow <metric>: <reason>`, with a reason that survives "why is THIS one ok?"), never a
