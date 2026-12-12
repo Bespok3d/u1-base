@@ -1,7 +1,7 @@
 {
   "name": "u1-base-shaper-calibrate",
   "title": "U1 Base: shaper calibrate",
-  "version": "0.1.0",
+  "version": "0.1.1-pre",
   "author": "bespoked",
   "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-shaper-calibrate/doc/LICENSE",
   "description": "Part of the U1 Base Layer. It updates the printer's input shaper calculation so very low frequency noise in a measurement no longer skews the result.\n\nWhat changes:\n• Frequencies below the useful range are damped before the shaper is chosen, so calibration picks a shaper that matches how the printer really moves.\n\nInstall this because a plugin you want asks for it. Under the hood it edits Klipper's own program files on the printer. Uninstalling puts the originals back, and it re-applies itself after a firmware update. Snapmaker U1 only.",
@@ -11,7 +11,7 @@
   "printer_specific": true,
   "changelog": "doc/CHANGELOG.md",
   "published_at": "2026-08-24",
-  "updated_at": "2026-08-24",
+  "updated_at": "2026-12-12",
   "source": "https://github.com/Bespok3d/u1-base",
   "homepage": null,
   "publisher": "PLACEHOLDER",

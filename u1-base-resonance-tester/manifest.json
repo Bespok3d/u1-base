@@ -1,7 +1,7 @@
 {
   "name": "u1-base-resonance-tester",
   "title": "U1 Base: resonance tester",
-  "version": "0.1.1",
+  "version": "0.1.2-pre",
   "author": "bespoked",
   "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-resonance-tester/doc/LICENSE",
   "description": "Part of the U1 Base Layer. It brings the printer's resonance measurement up to date with newer Klipper code, so input shaper calibration measures what the printer really does.\n\nWhat changes:\n• TEST_RESONANCES can use an accelerometer other than the stock one, and its acceleration per hertz can be set from the command.\n• A gentler sweeping vibrations test runs alongside the pulse test.\n• The sweep uses the frequency range the printer is set up for instead of a fixed one.\n\nInstall this because a plugin you want asks for it. Under the hood it edits Klipper's own program files on the printer. Uninstalling puts the originals back, and it re-applies itself after a firmware update. Snapmaker U1 only.",
@@ -11,7 +11,7 @@
   "printer_specific": true,
   "changelog": "doc/CHANGELOG.md",
   "published_at": "2026-08-24",
-  "updated_at": "2026-10-29",
+  "updated_at": "2026-12-12",
   "source": "https://github.com/Bespok3d/u1-base",
   "homepage": null,
   "publisher": "PLACEHOLDER",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 - 2026-12-12
+
+- The page now says what was already true: the base layer fits every Snapmaker firmware from 1.3.0
+  to 2.2.0, including 2.1.2 and the 2.2 beta. It used to stop at 1.5.0. Nothing changes on the
+  printer.
+
 ## 0.1.1 - 2026-11-05
 
 - Installs the 0.1.1 releases of U1 Base RFID reader, U1 Base filament detect and U1 Base resonance

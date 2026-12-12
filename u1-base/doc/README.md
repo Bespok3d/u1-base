@@ -22,7 +22,7 @@ want the same behaviour no longer take it away from each other.
   back, and they re-apply themselves after a firmware update.
 - **Install this because a plugin you want asks for it.** With nothing registered against the doors,
   the printer behaves exactly as it does today.
-- **Snapmaker U1 only.** Fits firmware 1.3.0, 1.4.0 and 1.5.0.
+- **Snapmaker U1 only.** Fits every firmware from 1.3.0 to 2.2.0.
 
 ## After installing
 

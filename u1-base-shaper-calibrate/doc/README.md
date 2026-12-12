@@ -27,4 +27,4 @@ in. Nothing to configure.
   firmware update.
 - These fragments used to be applied by the `klipper-motion` plugin. They live here now, so a plugin
   that needs this file asks for this service instead of patching it itself.
-- Snapmaker U1. Fits firmware 1.3.0, 1.4.0 and 1.5.0.
+- Snapmaker U1. Fits every firmware from 1.3.0 to 2.2.0.

@@ -33,4 +33,4 @@ there. Nothing to configure.
 
 - Patches `/home/lava/klipper/klippy/extras/print_task_config.py`; reverted on uninstall and
   re-applied after an OTA firmware update.
-- Snapmaker U1. Fits firmware 1.3.0, 1.4.0 and 1.5.0.
+- Snapmaker U1. Fits every firmware from 1.3.0 to 2.2.0.
