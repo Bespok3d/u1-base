@@ -6,16 +6,16 @@
 ![stock firmware](https://img.shields.io/badge/stock%20firmware-no%20flashing-brightgreen)
 
 [Website](https://bespok3d.app/) · [Docs](https://bespok3d.app/docs/) · [Release announcements](https://bespok3d.app/docs/releases/)
-
-This repo is the U1 base layer. Each plugin patches exactly one stock Snapmaker/Klipper source file.
-Most of them add registration points (doors) to it and never change existing behaviour by themselves;
-other plugins, in other repos, register through those doors to add real capability (RFID, filament
-detection, print-preference overrides) without ever touching Snapmaker's own files directly. A few
-carry a straight replacement of upstream mathematics instead, because an algorithm has no extension
-point to expose (ADR-0043, hook shape 3); those do change what the printer does on their own. The base
-layer ships as a Collection (`kind: "collection"`) of these plugins so the app installs and updates
-them together, but each is independently a normal patch-only plugin: `restart: ["klipper"]`, no
-config, no placed files.
+ This repo is the U1 base layer. Each plugin patches exactly one stock Snapmaker/Klipper source
+file. Three of them add registration points (doors) to it and never change existing behaviour by
+themselves; other plugins, in other repos, register through those doors to add real capability
+(RFID, filament detection, print-preference overrides) without ever touching Snapmaker's own files
+directly. The other five carry a straight replacement of upstream mathematics instead, because an
+algorithm has no extension point to expose (ADR-0043, hook shape 3); those do change what the
+printer does on their own. The base layer ships as a Collection (`kind: "collection"`) of six of
+these plugins, all but u1-base-pid-calibrate and u1-base-shaper-defs, so the app installs and
+updates them together, but each is independently a normal patch-only plugin: `restart: ["klipper"]`,
+no config, no placed files.
 
 Plugins:
 
@@ -59,8 +59,9 @@ u1-base/
   dist/                  # build output (gitignored)
 ```
 
-Three plugins ship here, packaged together as a Collection (`kind: "collection"`) so the app installs
-and updates the set in one batch; each is still an independent, normal patch-only plugin underneath.
+Eight plugins ship here. Six of them, all but u1-base-pid-calibrate and u1-base-shaper-defs, are
+packaged together as a Collection (`kind: "collection"`) so the app installs and updates the set in
+one batch; each is still an independent, normal patch-only plugin underneath.
 Each plugin declares an `install.instrument` entry, a `klipper-source` target name plus a diff, never
 a raw path or a live edit on the printer; the printer-side adapter fetches the printer's own current
 copy of the target file as the pristine baseline and applies the diff over it.

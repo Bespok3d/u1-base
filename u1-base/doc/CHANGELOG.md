@@ -7,6 +7,9 @@
   printer.
 - Installs U1 Base toolhead 0.1.1 or newer, the first that fits firmware 2.2. An older toolhead
   refused to install on 2.2, and the resonance tester that needs it went down with it.
+- The page now lists all six plugins it installs and says plainly that U1 Base toolhead changes how
+  the printer moves, and U1 Base resonance tester and shaper calibrate change input shaper
+  calibration. It used to say the collection changes nothing.
 
 ## 0.1.1 - 2026-11-05
 
