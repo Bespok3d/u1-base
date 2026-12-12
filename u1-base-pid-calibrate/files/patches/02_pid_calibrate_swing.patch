@@ -14,7 +14,7 @@ Trade it back with reduced hysteresis in half.
 
 Signed-off-by: Timofey Titovets <nefelim4ag@gmail.com>
 
-Bespok3d: context lines rebased onto Snapmaker's pid_calibrate.py, the change is upstream's.
+Modified by the Bespok3d project on or before 2026-12-07, the date of the commit that first holds this file (82e5dc9 in the Bespok3d u1-base repository): context lines rebased onto Snapmaker's pid_calibrate.py; the change itself is upstream's.
 ---
  klippy/extras/pid_calibrate.py | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)

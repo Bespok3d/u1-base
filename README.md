@@ -99,17 +99,22 @@ Bespok3d's own code in this repository is under the repository licence below. No
 or package is vendored here: each plugin ships only a small unified diff against one of Snapmaker's
 own Klipper source files (`extras/print_task_config.py`, `extras/fm175xx_reader.py`,
 `extras/filament_detect.py`, `extras/resonance_tester.py`, `toolhead.py`,
-`extras/shaper_calibrate.py`, `extras/pid_calibrate.py`, `extras/shaper_defs.py`), never a copy of that file itself. At install time the daemon fetches
-the printer's own current copy of the target file as the pristine baseline and applies the diff over
-it, so nothing of Snapmaker's is stored, redistributed, or built in this repository, only the delta a
-plugin adds.
+`extras/shaper_calibrate.py`, `extras/pid_calibrate.py`, `extras/shaper_defs.py`), never a copy
+of that file itself. At install time the daemon fetches the printer's own current copy of the target
+file as the pristine baseline and applies the diff over it, so nothing of Snapmaker's is stored,
+redistributed, or built in this repository, only the delta a plugin adds.
 
-The diffs in `u1-base-resonance-tester`, `u1-base-toolhead` and `u1-base-shaper-calibrate` are the
-one exception to "Bespok3d's own code": they came from paxx12's Extended Firmware overlay
-`11-patch-klipper`, GPL-3.0-only, and carry upstream Klipper commits by Kevin O'Connor, MRX8024 and
-Dmitry Butyugin. `vendor/klipper-motion-patches/` holds that licence text and records what, if
-anything, Bespok3d changed in them; `REUSE.toml` records their copyright separately from the
-repository's own.
+The diffs in five plugins are not Bespok3d's own code:
+
+- `u1-base-resonance-tester`, `u1-base-toolhead` and `u1-base-shaper-calibrate` came from paxx12's
+  Extended Firmware overlay `11-patch-klipper`, GPL-3.0-only, and carry upstream Klipper commits by
+  Kevin O'Connor, MRX8024 and Dmitry Butyugin.
+- `u1-base-pid-calibrate` and `u1-base-shaper-defs` were taken straight from upstream Klipper,
+  GPL-3.0-only: PID calibration commits by Timofey Titovets, and input shaper commits by Dmitry
+  Butyugin and iamthecage.
+
+`vendor/klipper-motion-patches/` holds their licence text and records what, if anything, Bespok3d
+changed in them; `REUSE.toml` records their copyright separately from the repository's own.
 
 A diff against a GPL-3.0-only work is itself a derivative work under that licence, which is why this
 repository, like `u1-extras`, is GPL-3.0-only rather than the AGPL-3.0-or-later most of Bespok3d uses.

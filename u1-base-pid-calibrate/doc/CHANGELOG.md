@@ -4,3 +4,4 @@
 
 - First release. Carries two upstream Klipper PID calibration fixes: the corrected heater gain
   formula and the smaller test swing.
+- Each fix says what Bespok3d changed around Klipper's lines, as the GPL asks. They work the same.

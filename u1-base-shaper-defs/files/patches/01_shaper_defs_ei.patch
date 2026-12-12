@@ -4,6 +4,8 @@ Date: Wed, 14 Feb 2024 01:55:21 +0100
 Subject: [PATCH] input_shaper: Updated definitions of *EI input shapers
 
 Signed-off-by: Dmitry Butyugin <dmbutyugin@google.com>
+
+Modified by the Bespok3d project on or before 2026-12-07, the date of the commit that first holds this file (82e5dc9 in the Bespok3d u1-base repository): carries only the klippy/extras/shaper_defs.py change; upstream's docs/Config_Changes.md change is left out.
 ---
  klippy/extras/shaper_defs.py | 82 +++++++++++++++++++++---------------
  1 file changed, 47 insertions(+), 35 deletions(-)

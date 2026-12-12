@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 - 2026-12-12
+
+- The licence note in the patch now carries the date proven by the project's history. What it
+  does on the printer is unchanged.
+
 ## 0.1.1 - 2026-12-07
 
 - Installs on Snapmaker firmware 2.2. That firmware changed the lines two of the motion fixes sit

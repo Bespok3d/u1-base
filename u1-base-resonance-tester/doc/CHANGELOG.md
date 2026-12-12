@@ -6,6 +6,8 @@
   including 2.1.2 and the 2.2 beta. It used to stop at the 2.1.0 beta. Nothing changes on the printer.
 - The two firmware 2.1 fixes now carry a dated note saying what Bespok3d changed in them, as the
   GPL asks. What they do on the printer is unchanged.
+- The licence notes in both copies of the sweeping fix now carry the date proven by the project's
+  history. What they do on the printer is unchanged.
 
 ## 0.1.1 - 2026-10-29
 

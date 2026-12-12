@@ -43,8 +43,9 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # The PID calibrate and shaper definition patches are upstream Klipper commits by Timofey Titovets,
-# Dmitry Butyugin and iamthecage, carried as they are (one PID fragment has its context lines rebased
-# onto Snapmaker's file).
+# Dmitry Butyugin and iamthecage. Their changed lines are upstream's; one PID fragment has its
+# context lines rebased onto Snapmaker's file, and two leave out upstream's docs/Config_Changes.md
+# change.
 
 [[annotations]]
 path = [
