@@ -33,7 +33,7 @@
     },
     {
       "id": "u1-base-toolhead",
-      "version": ">=0.1.0"
+      "version": ">=0.1.1"
     },
     {
       "id": "u1-base-shaper-calibrate",

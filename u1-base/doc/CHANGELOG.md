@@ -5,6 +5,8 @@
 - The page now says what was already true: the base layer fits every Snapmaker firmware from 1.3.0
   to 2.2.0, including 2.1.2 and the 2.2 beta. It used to stop at 1.5.0. Nothing changes on the
   printer.
+- Installs U1 Base toolhead 0.1.1 or newer, the first that fits firmware 2.2. An older toolhead
+  refused to install on 2.2, and the resonance tester that needs it went down with it.
 
 ## 0.1.1 - 2026-11-05
 
