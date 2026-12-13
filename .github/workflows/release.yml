@@ -32,7 +32,7 @@ jobs:
       actions: read
       contents: write   # create releases + commit index.json on this repo
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # full history so the index.json push can rebase on a concurrent update
 
@@ -44,7 +44,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.prospective-tag || github.ref_name }}
         run: sh scripts/tag_version_guard.sh "$RELEASE_TAG"
 
-      - uses: Bespok3d/b3-builder@33d47fb3ea1ecfdec26df77d0fc8c3a0db962692 # v0.1.1
+      - uses: Bespok3d/b3-builder@3109bfa4dbded003ec4f7bb47846df6125f0027d # v0.2.0
         with:
           managed-release: 'true'
           release-tag: ${{ inputs.prospective-tag }}
