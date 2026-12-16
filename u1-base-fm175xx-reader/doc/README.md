@@ -18,6 +18,8 @@ registered, the reader behaves exactly as it does today.
 | `register_card_handler(claim, reader_fn)` | Claims a card the stock read failed on, and reads it instead |
 | `register_card_session_hook(owner, session_hook)` | Runs before the card handlers and is told the channel; several plugins can hold it at once |
 | `unregister_card_session_hook(owner)` | Lets that plugin's hook go; the others keep theirs |
+| `request_quiet_card_read(owner, channel, on_result)` | Reads one channel for that plugin alone: the answer goes to `on_result`, never to Klipper |
+| `card_read_pending(channel)` | Says whether a read of that channel is asked for or under way |
 | `read_nfc_type2_pages(start_page, count)` | Reads NTAG pages through the printer's own reader |
 | `read_mifare_classic(key_type, sector, key, uid, blocks)` | Reads MIFARE Classic blocks |
 | `mifare_authenticate(key_type, sector, key, uid)` | Authenticates a MIFARE Classic sector |
@@ -34,6 +36,17 @@ to idle, so call `reactivate_card()` before talking to the card. The reader thre
 reactor thread: a hook must not touch gcode or reactor objects directly, and must not block for long.
 A hook that raises is logged and skipped; the handlers still run. Registering the same owner again
 replaces that owner's hook. A card the stock firmware reads itself never reaches it.
+
+`request_quiet_card_read(owner, channel, on_result)` lets a plugin look at the card on a channel
+without the printer acting on what it finds. The read runs exactly as a normal one does (the session
+hooks and card handlers included), but its answer goes to `on_result(channel, card_op_result,
+card_type, card_data)` instead of Klipper's card info callback, so the printer neither blanks that
+channel's filament when there is no card nor takes up the card when there is one. It returns `False`
+and asks for nothing while a read of that channel is pending. A real `request_read_card_info` on the
+same channel takes over: the read then goes to Klipper as normal and `on_result` is not called.
+`on_result` runs in the reader thread, under the same rules as a session hook; one that raises is
+logged, and its answer still never reaches Klipper. `card_read_pending(channel)` is read-only and is
+what a plugin checks before it asks.
 
 The claim door is a list of handlers, not a switch. Several plugins can offer to claim a card at
 once, and with none registered the reader takes the stock path unchanged.

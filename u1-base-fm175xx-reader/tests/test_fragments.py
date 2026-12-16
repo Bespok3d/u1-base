@@ -57,6 +57,8 @@ DOORS = (
     "def selected_card_atqa(self):",
     "def register_card_session_hook(self, owner, session_hook):",
     "def unregister_card_session_hook(self, owner):",
+    "def request_quiet_card_read(self, owner, channel, on_result):",
+    "def card_read_pending(self, channel):",
 )
 
 CARD_CHANNEL = 2
@@ -190,6 +192,7 @@ class ReaderWithOneCard:
         self.reader._card_type_handlers = {}
         self.reader._card_claim_handlers = []
         self.reader._card_session_hooks = {}
+        self.reader._quiet_card_reads = {}
 
     def _activate_the_card(self) -> int:
         self.picc.SAK[0] = self.card_sak
@@ -198,8 +201,14 @@ class ReaderWithOneCard:
 
     def _report_card(self, channel: int, op: int, result: int, card_type: int, data: Any) -> None:
         self.reports.append((channel, result))
+        self.stop_after_this_pass()
+
+    def stop_after_this_pass(self) -> None:
         self.stop_signal.set()
         setattr(self.reader, self.MANGLED + "need_to_shutdown", True)
+
+    def with_no_read_pending(self) -> None:
+        setattr(self.reader, self.MANGLED + "card_info_read_flag", 0)
 
     def run_loop(self) -> None:
         getattr(self.reader, self.MANGLED + "bg_thread")()
@@ -369,8 +378,7 @@ def test_session_hook_never_runs_for_a_card_the_stock_read_succeeds_on(
     card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, MIFARE_CLASSIC_SAK)
 
     def read_the_card(*_arguments: Any) -> MifareReadSuccess:
-        card.stop_signal.set()
-        setattr(card.reader, card.MANGLED + "need_to_shutdown", True)
+        card.stop_after_this_pass()
         return MifareReadSuccess()
 
     setattr(card.reader, card.MANGLED + "reader_a_m1_read_all_data", read_the_card)
@@ -390,3 +398,94 @@ def test_session_hook_never_runs_for_a_card_no_plugin_handler_wants(
     card.reader.register_card_session_hook("spoolkid", a_hook_that_notes_itself(order))
     card.run_loop()
     assert order == []
+
+
+def an_owner_that_notes_the_answer(
+    card: ReaderWithOneCard, answers: list[tuple[int, int]]
+) -> Callable[[int, int, int, Any], None]:
+    def on_result(channel: int, card_op_result: int, _card_type: int, _card_data: Any) -> None:
+        answers.append((channel, card_op_result))
+        card.stop_after_this_pass()
+
+    return on_result
+
+
+def a_card_with_a_plugin_handler(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> ReaderWithOneCard:
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    card.reader.register_card_type_handler(
+        PLUGIN_HANDLED_SAK, a_handler_that_notes_itself([], card.ok)
+    )
+    return card
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_the_quiet_card_read_registry_starts_empty(fragment: str, release: str) -> None:
+    assert "self._quiet_card_reads = {}" in patched_source(fragment, release)
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_quiet_card_read_answers_its_owner_and_never_klipper(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    asked = card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+    )
+    card.run_loop()
+    assert asked is True
+    assert answers == [(CARD_CHANNEL, card.ok)]
+    assert card.reports == []
+    assert card.reader.card_read_pending(CARD_CHANNEL) is False
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_real_read_request_takes_over_a_quiet_one(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+    )
+    card.reader.request_read_card_info(CARD_CHANNEL)
+    card.run_loop()
+    assert answers == []
+    assert card.reports == [(CARD_CHANNEL, card.ok)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_quiet_card_read_is_refused_while_a_read_is_pending(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    answers: list[tuple[int, int]] = []
+    assert card.reader.card_read_pending(CARD_CHANNEL) is True
+    asked = card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+    )
+    card.run_loop()
+    assert asked is False
+    assert answers == []
+    assert card.reports == [(CARD_CHANNEL, card.ok)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_an_owner_that_raises_on_its_answer_still_keeps_it_from_klipper(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+
+    def owner_that_fails(_channel: int, _result: int, _card_type: int, _card_data: Any) -> None:
+        card.stop_after_this_pass()
+        raise RuntimeError("owner went wrong")
+
+    card.reader.request_quiet_card_read("broken", CARD_CHANNEL, owner_that_fails)
+    card.run_loop()
+    assert card.reports == []
+    assert card.reader.card_read_pending(CARD_CHANNEL) is False

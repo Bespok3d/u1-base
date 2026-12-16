@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 - 2026-12-17
+
+- Opens a quiet card read door: `request_quiet_card_read(owner, channel, on_result)` reads one channel
+  for a plugin and hands the answer to `on_result` instead of Klipper, so a plugin can look at a
+  spool's tag (to see whether it is blank, say, before writing it) without the printer blanking or
+  taking up that channel. A real read asked for on the same channel takes over and goes to Klipper as
+  normal.
+- Opens `card_read_pending(channel)`, a read-only check of whether a read of a channel is asked for or
+  under way, so a plugin can wait for the printer's own read instead of reaching for the driver's
+  private flags.
+- Adds to every fragment and changes none of the existing doors. With no quiet read asked for, every
+  read goes to Klipper exactly as before.
+
 ## 0.2.0 - 2026-11-14
 
 - Opens a card session hook door: `register_card_session_hook(owner, session_hook)` and

@@ -13,17 +13,18 @@
  
  # About M1 Card
  # EEPROM
-@@ -231,6 +234,9 @@
+@@ -231,6 +234,10 @@
          self._first_scan_fail_fast = False
          self.__stop_event = threading.Event()
          self.__card_info_deal_cb = None
 +        self._card_type_handlers = {}
 +        self._card_claim_handlers = []
 +        self._card_session_hooks = {}
++        self._quiet_card_reads = {}
          self.__picc_a = Fm175xxPiccMetaData()
  
          # self test
-@@ -962,6 +968,13 @@
+@@ -962,6 +969,13 @@
                                                                     retry_times_3)
                              if (FM175XX_OK != ret.err_code):
                                  card_op_result = FM175XX_CARD_READ_ERR
@@ -37,7 +38,7 @@
                              else:
                                  card_data = ret.out_param[0:FM175XX_M1_CARD_EEPROM_SIZE]
                                  card_op_result = FM175XX_OK
-@@ -972,6 +985,17 @@
+@@ -972,6 +986,17 @@
                                      self.__self_test_success_cnt += 1
                                      if (self.__card_info_deal_cb != None):
                                          self.__card_info_deal_cb(ch, card_op, card_op_result, card_type, card_data)
@@ -55,7 +56,17 @@
                          break
  
                      # halt a card
-@@ -1040,7 +1064,112 @@
+@@ -992,7 +1017,8 @@
+                 if (self.__self_test_stage == FM175XX_SELF_TEST_STAGE_DOING):
+                     self.__self_test_stage = FM175XX_SELF_TEST_STAGE_STOP
+                 else:
+-                    if (self.__card_info_deal_cb != None):
++                    quiet_read_taken = self._deliver_quiet_card_read(ch, card_op_result, card_type, card_data)
++                    if (self.__card_info_deal_cb != None) and not quiet_read_taken:
+                         self.__card_info_deal_cb(ch, card_op, card_op_result, card_type, card_data)
+ 
+                 self.__card_info_read_flag &= ~(1 << ch) & 0xFFFFFFFF
+@@ -1040,8 +1066,136 @@
                  raise TypeError()
          except Exception as e:
              logging.error("Param[cb] is not a callable function")
@@ -123,6 +134,17 @@
 +    def unregister_card_session_hook(self, owner):
 +        self._card_session_hooks.pop(owner, None)
 +
++    def request_quiet_card_read(self, owner, channel, on_result):
++        if self.card_read_pending(channel):
++            return False
++        self._quiet_card_reads[channel] = (owner, on_result)
++        self.__card_info_clear_flag &= ~(1 << channel) & 0xFFFFFFFF
++        self.__card_info_read_flag |= (1 << channel)
++        return True
++
++    def card_read_pending(self, channel):
++        return (self.__card_info_read_flag & (1 << channel)) != 0
++
 +    def reactivate_card(self):
 +        self.__reader_a_init()
 +        self.__set_carrier_wave(FM175XX_CW_ENABLE)
@@ -147,6 +169,17 @@
 +            except Exception as hook_err:
 +                logging.error("card session hook %s: %s", owner, hook_err)
 +
++    def _deliver_quiet_card_read(self, channel, card_op_result, card_type, card_data):
++        quiet_read = self._quiet_card_reads.pop(channel, None)
++        if quiet_read is None:
++            return False
++        owner, on_result = quiet_read
++        try:
++            on_result(channel, card_op_result, card_type, card_data)
++        except Exception as result_err:
++            logging.error("quiet card read %s: %s", owner, result_err)
++        return True
++
 +    def _dispatch_card_claim(self):
 +        for claim, reader_fn in self._card_claim_handlers:
 +            try:
@@ -166,5 +199,7 @@
 +        return FM175XX_MIFARE_CARD_TYPE_M1_UID, uid, FM175XX_OK
 +
      def request_read_card_info(self, channel):
++        self._quiet_card_reads.pop(channel, None)
          self.__card_info_clear_flag &= ~(1 << channel) & 0xFFFFFFFF
          self.__card_info_read_flag |= (1 << channel)
+ 
