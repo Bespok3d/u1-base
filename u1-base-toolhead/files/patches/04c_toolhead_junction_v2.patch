@@ -8,7 +8,7 @@ This adds a new resonance test method that can help if a user has some mechanica
 
 Signed-off-by: Dmitry Butyugin <dmbutyugin@google.com>
 
-Modified by the Bespok3d project on 2026-07-28: split out of 04_16b4b6b30.patch; this part carries only the klippy/toolhead.py change.
+Modified by the Bespok3d project on or before 2026-05-31, the date of the earliest commit that holds the split files (564519f in the Bespok3d history repository): split out of 04_16b4b6b30.patch; this part carries only the klippy/toolhead.py change.
 ---
 diff --git a/klippy/toolhead.py b/klippy/toolhead.py
 index 6f21e5a71..6cb130b13 100644

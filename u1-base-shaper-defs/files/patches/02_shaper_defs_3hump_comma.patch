@@ -1,0 +1,27 @@
+From 0d1445a7236717c6ab77b020e9950817461227d2 Mon Sep 17 00:00:00 2001
+From: iamthecage <asheley.willet@gmail.com>
+Date: Tue, 31 Mar 2026 10:00:00 -0500
+Subject: [PATCH] shaper_defs: Fix missing comma in 3-HUMP EI shaper matrix
+ (#7235)
+
+Signed-off-by: Asheley Willet <asheley.willet@gmail.com>
+---
+ klippy/extras/shaper_defs.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/klippy/extras/shaper_defs.py b/klippy/extras/shaper_defs.py
+index 60fb1aa6..70e573ec 100644
+--- a/klippy/extras/shaper_defs.py
++++ b/klippy/extras/shaper_defs.py
+@@ -97,7 +97,7 @@ def get_3hump_ei_shaper(shaper_freq, damping_ratio):
+          [0.99849,  0.29808, -2.36460, 23.3990],
+          [1.49870,  0.10306, -2.01390, 17.0320],
+          [1.99960, -0.28231,  0.61536, 5.40450]]
+-    a = [[0.11275,  0.76632,  3.29160 -1.44380],
++    a = [[0.11275,  0.76632,  3.29160, -1.44380],
+          [0.23698,  0.61164, -2.57850,  4.85220],
+          [0.30008, -0.19062, -2.14560,  0.13744],
+          [0.23775, -0.73297,  0.46885, -2.08650],
+-- 
+2.54.0 (Apple Git-157)
+

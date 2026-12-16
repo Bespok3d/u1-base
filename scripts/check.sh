@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright (C) 2026 unlucio and the Bespok3d contributors
 # SPDX-License-Identifier: GPL-3.0-only
-# This repo's own gate: it must pass from this repo's root, with no sibling repo cloned except
-# lib_bespok3d. Exits non-zero on any failure.
+# This repo's own gate: it must pass from this repo's root, with no sibling repo cloned
+# (the shared tooling comes from npm). Exits non-zero on any failure.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# The shared gate helpers and the detectors that enforce a workspace-wide rule live in one place.
-# See lib_bespok3d/tooling/README.md. This is the only line that knows where they are.
-B3D_TOOLING="${B3D_TOOLING:-$REPO_ROOT/lib_bespok3d/tooling}"
-# lib_bespok3d is a submodule. A clone made without it leaves an empty directory here, so say what
-# is actually wrong instead of letting every check below fail on a missing file.
-if [ ! -f "$B3D_TOOLING/gate-lib.sh" ] || [ ! -f "$B3D_TOOLING/release-trigger-detector.mjs" ] || [ ! -f "$B3D_TOOLING/manifest-origin-detector.mjs" ]; then
-    echo "The shared gate helpers are missing or older than the checks this gate runs:" >&2
-    echo "the lib_bespok3d submodule is not checked out, or is pinned to an older commit." >&2
+# The shared gate helpers and the detectors that enforce a workspace-wide rule come from the
+# @bespok3d/tooling dev dependency pinned in package.json. This is the only line that knows where they are.
+B3D_TOOLING="${B3D_TOOLING:-$(cd "$REPO_ROOT" && npx --no-install b3d-tooling-path 2> /dev/null)}"
+if [ ! -f "$B3D_TOOLING/gate-lib.sh" ]; then
+    echo "The shared gate helpers are missing: @bespok3d/tooling is not installed." >&2
     echo "Run this once from the repo root, then try again:" >&2
-    echo "  git submodule sync --recursive && git submodule update --init --recursive" >&2
+    echo "  npm ci" >&2
     echo "See CONTRIBUTING.md for the full environment setup." >&2
     exit 1
 fi
@@ -31,6 +28,8 @@ FD_DIR="$REPO_ROOT/u1-base-filament-detect"
 RT_DIR="$REPO_ROOT/u1-base-resonance-tester"
 TH_DIR="$REPO_ROOT/u1-base-toolhead"
 SC_DIR="$REPO_ROOT/u1-base-shaper-calibrate"
+PC_DIR="$REPO_ROOT/u1-base-pid-calibrate"
+SD_DIR="$REPO_ROOT/u1-base-shaper-defs"
 
 # Every package's tests import the shared support modules, which their conftest puts on sys.path at
 # run time. mypy reads neither conftest nor sys.path, so it is told the same directory here.
@@ -64,6 +63,14 @@ run_check "mypy (u1-base-toolhead)"   mypy_in_dir "$TH_DIR" tests
 run_check "pytest (u1-base-shaper-calibrate)" pytest_in_dir "$SC_DIR" tests
 run_check "ruff (u1-base-shaper-calibrate)"   ruff_in_dir "$SC_DIR" tests
 run_check "mypy (u1-base-shaper-calibrate)"   mypy_in_dir "$SC_DIR" tests
+
+run_check "pytest (u1-base-pid-calibrate)" pytest_in_dir "$PC_DIR" tests
+run_check "ruff (u1-base-pid-calibrate)"   ruff_in_dir "$PC_DIR" tests
+run_check "mypy (u1-base-pid-calibrate)"   mypy_in_dir "$PC_DIR" tests
+
+run_check "pytest (u1-base-shaper-defs)" pytest_in_dir "$SD_DIR" tests
+run_check "ruff (u1-base-shaper-defs)"   ruff_in_dir "$SD_DIR" tests
+run_check "mypy (u1-base-shaper-defs)"   mypy_in_dir "$SD_DIR" tests
 
 # The migration suite: what a printer carrying the old patching plugins goes through when the base
 # layer takes those files over. It covers the whole repo, so it sits beside the packages, not inside

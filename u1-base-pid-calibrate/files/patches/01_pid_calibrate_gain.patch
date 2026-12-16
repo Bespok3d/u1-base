@@ -1,0 +1,34 @@
+From e761a2c7621154ddf03d134e6950bd65636f6dc7 Mon Sep 17 00:00:00 2001
+From: Timofey Titovets <nefelim4ag@gmail.com>
+Date: Thu, 23 Jul 2026 21:29:12 +0200
+Subject: [PATCH] pid_calibrate: Fix Ku formula
+
+Ku = 4d/pi*a
+Where `d` and `a` is an amplitude
+For power change of 0 -> 1 -> 0
+Amplitude is 0.5
+
+Signed-off-by: Timofey Titovets <nefelim4ag@gmail.com>
+
+Modified by the Bespok3d project on or before 2026-12-07, the date of the commit that first holds this file (82e5dc9 in the Bespok3d u1-base repository): carries only the klippy/extras/pid_calibrate.py change; upstream's docs/Config_Changes.md change is left out.
+---
+ klippy/extras/pid_calibrate.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/klippy/extras/pid_calibrate.py b/klippy/extras/pid_calibrate.py
+index 20641167..572252e2 100644
+--- a/klippy/extras/pid_calibrate.py
++++ b/klippy/extras/pid_calibrate.py
+@@ -116,7 +116,8 @@ class ControlAutoTune:
+         time_diff = self.peaks[pos][1] - self.peaks[pos-2][1]
+         # Use Astrom-Hagglund method to estimate Ku and Tu
+         amplitude = .5 * abs(temp_diff)
+-        Ku = 4. * self.heater_max_power / (math.pi * amplitude)
++        power_amplitude = .5 * self.heater_max_power
++        Ku = 4. * power_amplitude / (math.pi * amplitude)
+         Tu = time_diff
+         # Use Ziegler-Nichols method to generate PID parameters
+         Ti = 0.5 * Tu
+-- 
+2.54.0 (Apple Git-157)
+

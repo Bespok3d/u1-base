@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 - 2026-12-12
+
+- The page now says what was already true: it fits every Snapmaker firmware from 1.3.0 to 2.2.0,
+  including 2.1.2 and the 2.2 beta. It used to stop at the 2.1.0 beta. Nothing changes on the printer.
+- The two firmware 2.1 fixes now carry a dated note saying what Bespok3d changed in them, as the
+  GPL asks. What they do on the printer is unchanged.
+- The licence notes in both copies of the sweeping fix now carry the date proven by the project's
+  history. What they do on the printer is unchanged.
+
 ## 0.1.1 - 2026-10-29
 
 - Fits Snapmaker firmware 2.1.0. That firmware rewrote how `TEST_RESONANCES` picks its

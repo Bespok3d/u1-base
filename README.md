@@ -5,15 +5,17 @@
 ![printer](https://img.shields.io/badge/printer-Snapmaker%20U1-informational)
 ![stock firmware](https://img.shields.io/badge/stock%20firmware-no%20flashing-brightgreen)
 
-This repo is the U1 base layer. Each plugin patches exactly one stock Snapmaker/Klipper source file.
-Most of them add registration points (doors) to it and never change existing behaviour by themselves;
-other plugins, in other repos, register through those doors to add real capability (RFID, filament
-detection, print-preference overrides) without ever touching Snapmaker's own files directly. A few
-carry a straight replacement of upstream mathematics instead, because an algorithm has no extension
-point to expose (ADR-0043, hook shape 3); those do change what the printer does on their own. The base
-layer ships as a Collection (`kind: "collection"`) of these plugins so the app installs and updates
-them together, but each is independently a normal patch-only plugin: `restart: ["klipper"]`, no
-config, no placed files.
+[Website](https://bespok3d.app/) · [Docs](https://bespok3d.app/docs/) · [Release announcements](https://bespok3d.app/docs/releases/)
+ This repo is the U1 base layer. Each plugin patches exactly one stock Snapmaker/Klipper source
+file. Three of them add registration points (doors) to it and never change existing behaviour by
+themselves; other plugins, in other repos, register through those doors to add real capability
+(RFID, filament detection, print-preference overrides) without ever touching Snapmaker's own files
+directly. The other five carry a straight replacement of upstream mathematics instead, because an
+algorithm has no extension point to expose (ADR-0043, hook shape 3); those do change what the
+printer does on their own. The base layer ships as a Collection (`kind: "collection"`) of six of
+these plugins, all but u1-base-pid-calibrate and u1-base-shaper-defs, so the app installs and
+updates them together, but each is independently a normal patch-only plugin: `restart: ["klipper"]`,
+no config, no placed files.
 
 Plugins:
 
@@ -35,6 +37,11 @@ Plugins:
 - **u1-base-shaper-calibrate** - Carries upstream Klipper's low-frequency handling into Snapmaker's
   `extras/shaper_calibrate.py`, so the sweeping-vibrations data is scored correctly. A behaviour
   replacement.
+- **u1-base-pid-calibrate** - Carries upstream Klipper's PID calibration fixes into Snapmaker's
+  `extras/pid_calibrate.py`: the gain worked out from the real heater power swing, and a smaller
+  test swing around the target. A behaviour replacement.
+- **u1-base-shaper-defs** - Carries upstream Klipper's corrected EI, 2HUMP_EI and 3HUMP_EI input
+  shaper maths into Snapmaker's `extras/shaper_defs.py`. A behaviour replacement.
 
 ## Layout
 
@@ -52,19 +59,20 @@ u1-base/
   dist/                  # build output (gitignored)
 ```
 
-Three plugins ship here, packaged together as a Collection (`kind: "collection"`) so the app installs
-and updates the set in one batch; each is still an independent, normal patch-only plugin underneath.
+Eight plugins ship here. Six of them, all but u1-base-pid-calibrate and u1-base-shaper-defs, are
+packaged together as a Collection (`kind: "collection"`) so the app installs and updates the set in
+one batch; each is still an independent, normal patch-only plugin underneath.
 Each plugin declares an `install.instrument` entry, a `klipper-source` target name plus a diff, never
 a raw path or a live edit on the printer; the printer-side adapter fetches the printer's own current
 copy of the target file as the pristine baseline and applies the diff over it.
 
 ## Build locally
 
-Needs Node.js 20+. Builds run through the shared `Bespok3d/b3-builder` tool:
+Needs Node.js 20+. Builds run through the shared `@bespok3d/builder` tool:
 
 ```sh
-npm install github:Bespok3d/b3-builder
-npx b3-builder build --source ./u1-base-print-task-config --atom-repo Bespok3d/u1-base
+npm install -g @bespok3d/builder
+b3-builder build --source ./u1-base-print-task-config --atom-repo Bespok3d/u1-base
 # -> dist/u1-base-print-task-config-<ver>.b3 + dist/u1-base-print-task-config.atom.json
 ```
 
@@ -91,17 +99,22 @@ Bespok3d's own code in this repository is under the repository licence below. No
 or package is vendored here: each plugin ships only a small unified diff against one of Snapmaker's
 own Klipper source files (`extras/print_task_config.py`, `extras/fm175xx_reader.py`,
 `extras/filament_detect.py`, `extras/resonance_tester.py`, `toolhead.py`,
-`extras/shaper_calibrate.py`), never a copy of that file itself. At install time the daemon fetches
-the printer's own current copy of the target file as the pristine baseline and applies the diff over
-it, so nothing of Snapmaker's is stored, redistributed, or built in this repository, only the delta a
-plugin adds.
+`extras/shaper_calibrate.py`, `extras/pid_calibrate.py`, `extras/shaper_defs.py`), never a copy
+of that file itself. At install time the daemon fetches the printer's own current copy of the target
+file as the pristine baseline and applies the diff over it, so nothing of Snapmaker's is stored,
+redistributed, or built in this repository, only the delta a plugin adds.
 
-The diffs in `u1-base-resonance-tester`, `u1-base-toolhead` and `u1-base-shaper-calibrate` are the
-one exception to "Bespok3d's own code": they came from paxx12's Extended Firmware overlay
-`11-patch-klipper`, GPL-3.0-only, and carry upstream Klipper commits by Kevin O'Connor, MRX8024 and
-Dmitry Butyugin. `vendor/klipper-motion-patches/` holds that licence text and records what, if
-anything, Bespok3d changed in them; `REUSE.toml` records their copyright separately from the
-repository's own.
+The diffs in five plugins are not Bespok3d's own code:
+
+- `u1-base-resonance-tester`, `u1-base-toolhead` and `u1-base-shaper-calibrate` came from paxx12's
+  Extended Firmware overlay `11-patch-klipper`, GPL-3.0-only, and carry upstream Klipper commits by
+  Kevin O'Connor, MRX8024 and Dmitry Butyugin.
+- `u1-base-pid-calibrate` and `u1-base-shaper-defs` were taken straight from upstream Klipper,
+  GPL-3.0-only: PID calibration commits by Timofey Titovets, and input shaper commits by Dmitry
+  Butyugin and iamthecage.
+
+`vendor/klipper-motion-patches/` holds their licence text and records what, if anything, Bespok3d
+changed in them; `REUSE.toml` records their copyright separately from the repository's own.
 
 A diff against a GPL-3.0-only work is itself a derivative work under that licence, which is why this
 repository, like `u1-extras`, is GPL-3.0-only rather than the AGPL-3.0-or-later most of Bespok3d uses.
@@ -132,6 +145,11 @@ the AGPL.
 
 Bespok3d is a project of the Bespok3d Organisation, which is not a legal entity. Copyright is held by
 the individual authors named above.
+
+## Questions and help
+
+Talk about Bespok3d on the [Bespok3d Discord](https://discord.gg/ErHMzNCHrE).
+Botspok3d is there: it knows all the docs, answers questions, helps sort issues and reports bugs.
 
 ## Support this project
 

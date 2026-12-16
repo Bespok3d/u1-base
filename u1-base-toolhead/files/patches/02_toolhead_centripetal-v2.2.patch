@@ -1,0 +1,36 @@
+From 1001abc34a46326904ad8c5917d2ff10efc08cb3 Mon Sep 17 00:00:00 2001
+From: Kevin O'Connor <kevin@koconnor.net>
+Date: Wed, 27 Nov 2024 22:45:27 -0500
+Subject: [PATCH] toolhead: Use delta_v2 when calculating centripetal force
+
+As a minor math optimization, it's possible to calculate:
+  .5 * self.move_d * self.accel * tan_theta_d2
+using:
+  self.delta_v2 * .25 * tan_theta_d2
+because self.delta_v2 is "2. * self.move_d * self.accel".
+
+Signed-off-by: Dmitry Butyugin <dmbutyugin@google.com>
+Signed-off-by: Kevin O'Connor <kevin@koconnor.net>
+
+Modified by the Bespok3d project on 2026-12-07: rebased onto Snapmaker firmware 2.2.0, which adds a
+line of spaces before "# Apply limits". The line is kept.
+---
+diff --git a/klippy/toolhead.py b/klippy/toolhead.py
+--- a/klippy/toolhead.py
++++ b/klippy/toolhead.py
+@@ -110,10 +110,11 @@
+         sin_theta_d2 = math.sqrt(0.5*(1.0-junction_cos_theta))
+         R_jd = sin_theta_d2 / (1. - sin_theta_d2)
+         # Approximated circle must contact moves no further away than mid-move
+-        tan_theta_d2 = sin_theta_d2 / math.sqrt(0.5*(1.0+junction_cos_theta))
+-        move_centripetal_v2 = .5 * self.move_d * tan_theta_d2 * self.accel
+-        prev_move_centripetal_v2 = (.5 * prev_move.move_d * tan_theta_d2
+-                                    * prev_move.accel)
++        #   centripetal_v2 = .5 * self.move_d * self.accel * tan_theta_d2
++        cos_theta_d2 = math.sqrt(0.5*(1.0+junction_cos_theta))
++        quarter_tan_theta_d2 = .25 * sin_theta_d2 / cos_theta_d2
++        move_centripetal_v2 = self.delta_v2 * quarter_tan_theta_d2
++        prev_move_centripetal_v2 = prev_move.delta_v2 * quarter_tan_theta_d2
+         
+         # Apply limits
+         self.max_start_v2 = min(

@@ -8,7 +8,7 @@ the source is taken from the firmware image on their wiki instead: the release n
 release to its download, the download holds the root filesystem, and the root filesystem holds the
 Klipper tree the printer runs.
 
-The images are large and the six files taken out of each one are not, so what this repo keeps is
+The images are large and the few files taken out of each one are not, so what this repo keeps is
 the files. Run this when Snapmaker publishes a firmware, or when a base package takes over a file
 the corpus does not have yet:
 

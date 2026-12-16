@@ -1,7 +1,7 @@
 {
   "name": "u1-base-print-task-config",
   "title": "U1 Base: print task config",
-  "version": "0.1.0",
+  "version": "0.1.1-pre",
   "author": "bespoked",
   "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-print-task-config/doc/LICENSE",
   "description": "Part of the U1 Base Layer. On its own it changes nothing you can see: it opens two doors in the printer's print task settings so that other plugins can use them.\n\nWhat it opens:\n• A plugin can ask the printer to stop resetting pressure advance at the start of a print, and to let it go again afterwards. Several plugins can ask at the same time, and the reset comes back only once the last one has let go.\n• A plugin can allow FORCE=1 on SET_PRINT_PREFERENCES, so a preference can be changed while a print is running. With no plugin asking, the printer refuses mid print exactly as it does today.\n\nInstall this because a plugin you want asks for it. Under the hood it edits Klipper's own program files on the printer. Uninstalling puts the originals back, and it re-applies itself after a firmware update. Snapmaker U1 only.",
@@ -11,7 +11,7 @@
   "printer_specific": true,
   "changelog": "doc/CHANGELOG.md",
   "published_at": "2026-08-22",
-  "updated_at": "2026-08-22",
+  "updated_at": "2026-12-12",
   "source": "https://github.com/Bespok3d/u1-base",
   "homepage": null,
   "publisher": "PLACEHOLDER",

@@ -41,6 +41,11 @@ Plugins:
 - **u1-base-shaper-calibrate**: Carries upstream Klipper's low-frequency handling into Snapmaker's
   `extras/shaper_calibrate.py`, so the sweeping-vibrations data is scored correctly. A behaviour
   replacement.
+- **u1-base-pid-calibrate**: Carries upstream Klipper's PID calibration fixes into Snapmaker's
+  `extras/pid_calibrate.py`: the gain worked out from the real heater power swing, and a smaller
+  test swing around the target. A behaviour replacement.
+- **u1-base-shaper-defs**: Carries upstream Klipper's corrected EI, 2HUMP_EI and 3HUMP_EI input
+  shaper maths into Snapmaker's `extras/shaper_defs.py`. A behaviour replacement.
 
 Every plugin here is a patch (a unified diff against one Snapmaker source file) and nothing else: no
 config, no Klipper extras of its own, no Python payload.
@@ -69,8 +74,9 @@ target file as the pristine baseline, applies the diff, and restarts the named s
 - **One base plugin owns each Snapmaker file.** `extras/print_task_config.py` is owned by
   `u1-base-print-task-config`, `extras/fm175xx_reader.py` by `u1-base-fm175xx-reader`,
   `extras/filament_detect.py` by `u1-base-filament-detect`, `extras/resonance_tester.py` by
-  `u1-base-resonance-tester`, `toolhead.py` by `u1-base-toolhead`, and `extras/shaper_calibrate.py`
-  by `u1-base-shaper-calibrate`. A second plugin patching a file one of these six already owns
+  `u1-base-resonance-tester`, `toolhead.py` by `u1-base-toolhead`, `extras/shaper_calibrate.py`
+  by `u1-base-shaper-calibrate`, `extras/pid_calibrate.py` by `u1-base-pid-calibrate`, and
+  `extras/shaper_defs.py` by `u1-base-shaper-defs`. A second plugin patching a file one of these eight already owns
   reintroduces the double-patch baseline corruption ADR-0043 exists to close; do not add one.
 - **The printer is never left broken.** Every change keeps the printer usable. The daemon's
   auto-deactivate safety net peels off a plugin that breaks Klipper or Moonraker; do not defeat it.
@@ -108,8 +114,8 @@ target file as the pristine baseline, applies the diff, and restarts the named s
    to set up and no network: the gate fit-proves every patch against Snapmaker's own source for every
    firmware a printer can be running, and that source is vendored under
    `tests_support/snapmaker_source/` (see its README). The shared detectors come from the
-   `lib_bespok3d` submodule, which the gate finds by itself; `B3D_TOOLING` only needs setting if
-   yours lives somewhere else.
+   `@bespok3d/tooling` npm package (run `npm ci` once), which the gate finds by itself; `B3D_TOOLING`
+   only needs setting if yours lives somewhere else.
 5. **On a gate failure, fix the cause.** Never hand-wave a real smell away. If a detector is genuinely
    wrong about a line, the fix is a per-instance justified allow at the smell
    (`# gate-allow <metric>: <reason>`, with a reason that survives "why is THIS one ok?"), never a

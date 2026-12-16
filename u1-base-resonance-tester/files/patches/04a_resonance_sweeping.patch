@@ -8,7 +8,7 @@ This adds a new resonance test method that can help if a user has some mechanica
 
 Signed-off-by: Dmitry Butyugin <dmbutyugin@google.com>
 
-Modified by the Bespok3d project on 2026-07-28: split out of 04_16b4b6b30.patch; this part carries only the klippy/extras/resonance_tester.py change.
+Modified by the Bespok3d project on or before 2026-05-31, the date of the earliest commit that holds the split files (564519f in the Bespok3d history repository): split out of 04_16b4b6b30.patch; this part carries only the klippy/extras/resonance_tester.py change.
 ---
 diff --git a/klippy/extras/resonance_tester.py b/klippy/extras/resonance_tester.py
 index d6048cddf..9b8bbf449 100644

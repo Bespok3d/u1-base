@@ -42,6 +42,25 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-only"
 
+# The PID calibrate and shaper definition patches are upstream Klipper commits by Timofey Titovets,
+# Dmitry Butyugin and iamthecage. Their changed lines are upstream's; one PID fragment has its
+# context lines rebased onto Snapmaker's file, and two leave out upstream's docs/Config_Changes.md
+# change.
+
+[[annotations]]
+path = [
+  "u1-base-pid-calibrate/files/patches/**",
+  "u1-base-shaper-defs/files/patches/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "Copyright (C) Kevin O'Connor and the Klipper contributors",
+  "Copyright (C) Timofey Titovets",
+  "Copyright (C) Dmitry Butyugin",
+  "Copyright (C) iamthecage",
+]
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # The Snapmaker source under tests_support/snapmaker_source/ is not the project's own work either. It
 # is Snapmaker's own Klipper, one directory per firmware they have published, taken out of their own
 # firmware download and kept here so the fit proof can read the file a printer really runs. The

@@ -48,15 +48,25 @@ FILES_THE_MOTION_PLUGIN_PATCHES = frozenset(
     {"extras/resonance_tester.py", "toolhead.py", "extras/shaper_calibrate.py"}
 )
 
-# Snapmaker's 2.1.0 moved the lines the released rfid and motion fragments sit on in these files, so
-# no printer on it is running them and there is nothing to migrate there: a printer that took 2.1.0
-# lost those patches with the update.
-FIRMWARE_FROM_2_1 = frozenset(
-    release for release in FIRMWARE_RELEASES if firmware_order(release, "2.1.0") >= 0
-)
-FILES_THOSE_PLUGINS_NO_LONGER_FIT_FROM_2_1 = frozenset(
-    {"extras/fm175xx_reader.py", "extras/filament_detect.py", "extras/resonance_tester.py"}
-)
+# Snapmaker's 2.1.0 moved the lines the released rfid fragments and the motion plugin's resonance
+# fragments sit on, and 2.2.0 did the same to its toolhead fragments, so from that firmware on no
+# printer is running them and there is nothing to migrate there: a printer that took the update lost
+# those patches with it.
+FIRST_FIRMWARE_THOSE_PLUGINS_NO_LONGER_FIT = {
+    "extras/fm175xx_reader.py": "2.1.0",
+    "extras/filament_detect.py": "2.1.0",
+    "extras/resonance_tester.py": "2.1.0",
+    "toolhead.py": "2.2.0",
+}
+
+
+def firmware_those_plugins_no_longer_fit(klipper_name: str) -> frozenset[str]:
+    first_misfit = FIRST_FIRMWARE_THOSE_PLUGINS_NO_LONGER_FIT.get(klipper_name)
+    if first_misfit is None:
+        return frozenset()
+    return frozenset(
+        release for release in FIRMWARE_RELEASES if firmware_order(release, first_misfit) >= 0
+    )
 
 
 def firmware_a_field_printer_can_run_with(klipper_name: str) -> frozenset[str]:
@@ -66,11 +76,7 @@ def firmware_a_field_printer_can_run_with(klipper_name: str) -> frozenset[str]:
         if klipper_name in FILES_THE_MOTION_PLUGIN_PATCHES
         else FIRMWARE_OLDER_THAN_THOSE_PLUGINS_EVER_FITTED
     )
-    too_new = (
-        FIRMWARE_FROM_2_1
-        if klipper_name in FILES_THOSE_PLUGINS_NO_LONGER_FIT_FROM_2_1
-        else frozenset()
-    )
+    too_new = firmware_those_plugins_no_longer_fit(klipper_name)
     return EVERY_FIRMWARE_A_PRINTER_RUNS - too_old - too_new
 
 

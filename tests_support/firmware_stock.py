@@ -1,7 +1,7 @@
 """The stock Snapmaker source a fragment must fit, and the strictness the printer will judge it by.
 
 Every fragment here is a diff against Snapmaker's own Klipper source, and two things have to be true
-of it before it ships. Both are proved once here rather than in six near-identical copies.
+of it before it ships. Both are proved once here rather than in one near-identical copy per package.
 
 **The source has to be the source a printer actually runs.** A package declares the firmware a
 variant covers as a floor with no ceiling, so a printer on a firmware newer than the one a fragment
