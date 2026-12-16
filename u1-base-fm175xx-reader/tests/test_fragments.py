@@ -166,6 +166,7 @@ class ReaderWithOneCard:
         self.ok = namespace["FM175XX_OK"]
         self.reader: Any = object.__new__(namespace["FM175XXReader"])
         self._attach_chip_stand_ins(namespace["FM175XX_SELF_TEST_STAGE_STOP"])
+        self._attach_rf_tuning_defaults(namespace)
 
     def _attach_chip_stand_ins(self, idle_self_test_stage: int) -> None:
         for name, value in {
@@ -193,6 +194,16 @@ class ReaderWithOneCard:
         self.reader._card_claim_handlers = []
         self.reader._card_session_hooks = {}
         self.reader._quiet_card_reads = {}
+
+    def _attach_rf_tuning_defaults(self, namespace: dict[str, Any]) -> None:
+        """Firmware 2.2.0 tunes the RF front end per channel and reads the current channel's tuning
+        on every read. These are the values its own `__init__` starts with; earlier firmware has
+        none and never reads them."""
+        self.reader._current_channel_rf_power = "max"
+        self.reader._current_channel_rf_rx_gain = namespace.get("FM175XX_RF_RX_GAIN_DEFAULT")
+        self.reader._current_channel_rf_rx_min_level = namespace.get(
+            "FM175XX_RF_RX_MIN_LEVEL_DEFAULT"
+        )
 
     def _activate_the_card(self) -> int:
         self.picc.SAK[0] = self.card_sak
