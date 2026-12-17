@@ -56,9 +56,10 @@
                          break
  
                      # halt a card
-@@ -1007,7 +1032,8 @@
+@@ -1007,7 +1032,9 @@
                  if (self.__self_test_stage == FM175XX_SELF_TEST_STAGE_DOING):
                      self.__self_test_stage = FM175XX_SELF_TEST_STAGE_STOP
++                    self._deliver_quiet_card_read(ch, card_op_result, card_type, card_data)
                  else:
 -                    if (self.__card_info_deal_cb != None):
 +                    quiet_read_taken = self._deliver_quiet_card_read(ch, card_op_result, card_type, card_data)
@@ -66,7 +67,7 @@
                          self.__card_info_deal_cb(ch, card_op, card_op_result, card_type, card_data)
  
                  self.__card_info_read_flag &= ~(1 << ch) & 0xFFFFFFFF
-@@ -1050,8 +1076,136 @@
+@@ -1050,8 +1077,136 @@
                  raise TypeError()
          except Exception as e:
              logging.error("Param[cb] is not a callable function")

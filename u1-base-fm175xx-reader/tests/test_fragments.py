@@ -166,6 +166,7 @@ class ReaderWithOneCard:
         self.ok = namespace["FM175XX_OK"]
         self.reader: Any = object.__new__(namespace["FM175XXReader"])
         self._attach_chip_stand_ins(namespace["FM175XX_SELF_TEST_STAGE_STOP"])
+        self.self_test_doing = namespace["FM175XX_SELF_TEST_STAGE_DOING"]
         self._attach_rf_tuning_defaults(namespace)
 
     def _attach_chip_stand_ins(self, idle_self_test_stage: int) -> None:
@@ -483,6 +484,25 @@ def test_a_quiet_card_read_is_refused_while_a_read_is_pending(
     assert asked is False
     assert answers == []
     assert card.reports == [(CARD_CHANNEL, card.ok)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_quiet_card_read_during_the_startup_self_test_still_answers_its_owner(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    setattr(card.reader, card.MANGLED + "self_test_stage", card.self_test_doing)
+    # the self-test pass reports to nobody, so end the loop when the card is put down
+    setattr(card.reader, card.MANGLED + "reader_a_halt", card.stop_after_this_pass)
+    answers: list[tuple[int, int]] = []
+    asked = card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+    )
+    card.run_loop()
+    assert asked is True
+    assert answers == [(CARD_CHANNEL, card.ok)]
+    assert card.reader.card_read_pending(CARD_CHANNEL) is False
 
 
 @pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
