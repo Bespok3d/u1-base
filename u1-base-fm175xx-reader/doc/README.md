@@ -42,9 +42,18 @@ without the printer acting on what it finds. The read runs exactly as a normal o
 hooks and card handlers included), but its answer goes to `on_result(channel, card_op_result,
 card_type, card_data)` instead of Klipper's card info callback, so the printer neither blanks that
 channel's filament when there is no card nor takes up the card when there is one. It returns `False`
-and asks for nothing while a read of that channel is pending. A real `request_read_card_info` on the
-same channel takes over: the read then goes to Klipper as normal and `on_result` is not called.
-`on_result` runs in the reader thread, under the same rules as a session hook; one that raises is
+and asks for nothing while a read of that channel is pending. A pass of the reader takes the quiet
+read when it starts on that channel: one asked for while the channel is already being read waits for
+the next pass, so it never takes the answer to Klipper's own read. A quiet read never touches a clear
+that is waiting to go out: if a spool was pulled, Klipper still gets the clear, on the pass after.
+
+`on_result` is called exactly once for every quiet read that was accepted. When the read was dropped
+before it answered, `card_op_result` is `FM175XX_QUIET_CARD_READ_CANCELLED` (-100) and the card type
+and data are empty. That happens when a real `request_read_card_info` on the same channel takes over
+(the read then goes to Klipper as normal), when `request_clear_card_info` drops the channel's read
+while the quiet read is still waiting, and when the `FILAMENT_DT` self test starts on another channel.
+An answer runs in the reader thread, under the same rules as a session hook; a cancellation runs in
+the thread that dropped the read (Klipper's own, for a takeover or a clear). One that raises is
 logged, and its answer still never reaches Klipper. `card_read_pending(channel)` is read-only and is
 what a plugin checks before it asks.
 

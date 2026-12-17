@@ -22,9 +22,10 @@ Plugins:
 - **u1-base-print-task-config** - Opens two hook doors in Snapmaker's `print_task_config.py`
   (pressure-advance-reset suppression, and a mid-print FORCE override for SET_PRINT_PREFERENCES).
   Alone it changes nothing: both doors are no-ops until another plugin registers.
-- **u1-base-fm175xx-reader** - Opens two hook doors in Snapmaker's `fm175xx_reader.py` (a SAK-keyed
-  card-type-handler registry, and a claim-based card-handler registry) so other plugins can add RFID
-  card support without editing Snapmaker's driver. Alone it changes nothing.
+- **u1-base-fm175xx-reader** - Opens hook doors in Snapmaker's `fm175xx_reader.py` (a SAK-keyed
+  card-type-handler registry, a claim-based card-handler registry, a card session hook told the
+  channel, and a quiet card read whose answer goes to the plugin instead of Klipper) so other plugins
+  can add RFID card support without editing Snapmaker's driver. Alone it changes nothing.
 - **u1-base-filament-detect** - Opens a hook door in Snapmaker's `filament_detect.py` (a
   card-protocol-parser registry) so other plugins can report live filament info without editing
   Snapmaker's driver. Alone it changes nothing.

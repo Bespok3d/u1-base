@@ -119,6 +119,7 @@ class StopSignal:
 
     def __init__(self) -> None:
         self.stopped = False
+        self.waits_left: int | None = None
 
     def set(self) -> None:
         self.stopped = True
@@ -127,7 +128,15 @@ class StopSignal:
         return self.stopped
 
     def wait(self, timeout: float) -> bool:
+        if self.waits_left is not None:
+            self.waits_left -= 1
+            if self.waits_left <= 0:
+                self.stopped = True
         return self.stopped
+
+    def give_up_after(self, waits: int) -> None:
+        """Ends a loop that would otherwise wait forever for something that never comes."""
+        self.waits_left = waits
 
 
 class MifareReadFailure:
@@ -149,7 +158,8 @@ class ReaderWithOneCard:
     given SAK waiting on `CARD_CHANNEL`. The reader loop is the real one; only the calls that talk
     to the chip are replaced. Firmware before 1.4.0 stops its loop on a shutdown flag and the later
     ones on a stop event, so both are set up. `reports` collects what the loop tells Klipper about
-    the card, as (channel, result)."""
+    the card, as (channel, result), and `operations` what kind of report each one was (a read or a
+    clear)."""
 
     MANGLED = "_FM175XXReader__"
 
@@ -163,10 +173,14 @@ class ReaderWithOneCard:
         self.stop_signal = StopSignal()
         self.picc = namespace["Fm175xxPiccMetaData"]()
         self.reports: list[tuple[int, int]] = []
+        self.operations: list[int] = []
         self.ok = namespace["FM175XX_OK"]
+        self.cleared = namespace["FM175XX_CARD_INFO_CLEAR"]
+        self.cancelled = namespace["FM175XX_QUIET_CARD_READ_CANCELLED"]
         self.reader: Any = object.__new__(namespace["FM175XXReader"])
         self._attach_chip_stand_ins(namespace["FM175XX_SELF_TEST_STAGE_STOP"])
         self.self_test_doing = namespace["FM175XX_SELF_TEST_STAGE_DOING"]
+        self.self_test_ready = namespace["FM175XX_SELF_TEST_STAGE_READY"]
         self._attach_rf_tuning_defaults(namespace)
 
     def _attach_chip_stand_ins(self, idle_self_test_stage: int) -> None:
@@ -195,6 +209,7 @@ class ReaderWithOneCard:
         self.reader._card_claim_handlers = []
         self.reader._card_session_hooks = {}
         self.reader._quiet_card_reads = {}
+        self.reader._quiet_card_reads_in_pass = {}
 
     def _attach_rf_tuning_defaults(self, namespace: dict[str, Any]) -> None:
         """Firmware 2.2.0 tunes the RF front end per channel and reads the current channel's tuning
@@ -213,11 +228,31 @@ class ReaderWithOneCard:
 
     def _report_card(self, channel: int, op: int, result: int, card_type: int, data: Any) -> None:
         self.reports.append((channel, result))
+        self.operations.append(op)
         self.stop_after_this_pass()
 
     def stop_after_this_pass(self) -> None:
         self.stop_signal.set()
         setattr(self.reader, self.MANGLED + "need_to_shutdown", True)
+
+    def keep_running_after_reports(self) -> None:
+        """Klipper's report no longer ends the loop: a test that waits for a later answer says when
+        to stop."""
+
+        def report_and_keep_going(
+            channel: int, op: int, result: int, card_type: int, data: Any
+        ) -> None:
+            self.reports.append((channel, result))
+            self.operations.append(op)
+
+        setattr(self.reader, self.MANGLED + "card_info_deal_cb", report_and_keep_going)
+
+    def start_a_filament_self_test(self, channel: int) -> None:
+        """What `FILAMENT_DT` asks of the reader: one read of `channel`, reported to nobody."""
+        setattr(self.reader, self.MANGLED + "self_test_channel", channel)
+        setattr(self.reader, self.MANGLED + "self_test_times", 1)
+        setattr(self.reader, self.MANGLED + "self_test_success_cnt", 0)
+        setattr(self.reader, self.MANGLED + "self_test_stage", self.self_test_ready)
 
     def with_no_read_pending(self) -> None:
         setattr(self.reader, self.MANGLED + "card_info_read_flag", 0)
@@ -422,6 +457,15 @@ def an_owner_that_notes_the_answer(
     return on_result
 
 
+def an_owner_that_only_notes_the_answer(
+    answers: list[tuple[int, int]],
+) -> Callable[[int, int, int, Any], None]:
+    def on_result(channel: int, card_op_result: int, _card_type: int, _card_data: Any) -> None:
+        answers.append((channel, card_op_result))
+
+    return on_result
+
+
 def a_card_with_a_plugin_handler(
     fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
 ) -> ReaderWithOneCard:
@@ -462,11 +506,11 @@ def test_a_real_read_request_takes_over_a_quiet_one(
     card.with_no_read_pending()
     answers: list[tuple[int, int]] = []
     card.reader.request_quiet_card_read(
-        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+        "spool_tags", CARD_CHANNEL, an_owner_that_only_notes_the_answer(answers)
     )
     card.reader.request_read_card_info(CARD_CHANNEL)
     card.run_loop()
-    assert answers == []
+    assert answers == [(CARD_CHANNEL, card.cancelled)]
     assert card.reports == [(CARD_CHANNEL, card.ok)]
 
 
@@ -487,13 +531,13 @@ def test_a_quiet_card_read_is_refused_while_a_read_is_pending(
 
 
 @pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
-def test_a_quiet_card_read_during_the_startup_self_test_still_answers_its_owner(
+def test_a_quiet_card_read_during_the_filament_self_test_still_answers_its_owner(
     fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
     card.with_no_read_pending()
     setattr(card.reader, card.MANGLED + "self_test_stage", card.self_test_doing)
-    # the self-test pass reports to nobody, so end the loop when the card is put down
+    # the FILAMENT_DT self-test pass reports to nobody, so end the loop when the card is put down
     setattr(card.reader, card.MANGLED + "reader_a_halt", card.stop_after_this_pass)
     answers: list[tuple[int, int]] = []
     asked = card.reader.request_quiet_card_read(
@@ -520,3 +564,110 @@ def test_an_owner_that_raises_on_its_answer_still_keeps_it_from_klipper(
     card.run_loop()
     assert card.reports == []
     assert card.reader.card_read_pending(CARD_CHANNEL) is False
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_quiet_read_asked_for_once_klipper_s_card_is_read_waits_for_the_next_pass(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read that succeeds drops its read bit before the card is put down and the answer goes out.
+    A quiet read asked for in that window must not take Klipper's answer: Klipper still gets its
+    read, and the quiet owner gets a read of its own on the next pass."""
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.keep_running_after_reports()
+    answers: list[tuple[int, int]] = []
+    asked: list[bool] = []
+
+    def put_down_and_ask_quietly() -> None:
+        if not asked:
+            asked.append(
+                card.reader.request_quiet_card_read(
+                    "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+                )
+            )
+
+    setattr(card.reader, card.MANGLED + "reader_a_halt", put_down_and_ask_quietly)
+    card.stop_signal.give_up_after(50)
+    card.run_loop()
+    assert asked == [True]
+    assert card.reports == [(CARD_CHANNEL, card.ok)]
+    assert answers == [(CARD_CHANNEL, card.ok)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_real_read_asked_for_during_a_quiet_pass_gets_the_answer(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_only_notes_the_answer(answers)
+    )
+
+    def put_down_and_ask_for_a_real_read() -> None:
+        card.reader.request_read_card_info(CARD_CHANNEL)
+
+    setattr(card.reader, card.MANGLED + "reader_a_halt", put_down_and_ask_for_a_real_read)
+    card.stop_signal.give_up_after(50)
+    card.run_loop()
+    assert answers == [(CARD_CHANNEL, card.cancelled)]
+    assert card.reports[0] == (CARD_CHANNEL, card.ok)
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_pending_clear_survives_a_quiet_read(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    card.reader.request_clear_card_info(CARD_CHANNEL)
+    answers: list[tuple[int, int]] = []
+    # the pending clear has dropped the read bit, so a quiet read is taken
+    asked = card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_only_notes_the_answer(answers)
+    )
+    card.stop_signal.give_up_after(50)
+    card.run_loop()
+    assert asked is True
+    assert answers == [(CARD_CHANNEL, card.ok)]
+    assert card.operations == [card.cleared]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_clear_drops_a_queued_quiet_read_and_tells_its_owner(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_only_notes_the_answer(answers)
+    )
+    card.reader.request_clear_card_info(CARD_CHANNEL)
+    assert answers == [(CARD_CHANNEL, card.cancelled)]
+    card.stop_signal.give_up_after(50)
+    card.run_loop()
+    assert answers == [(CARD_CHANNEL, card.cancelled)]
+    assert card.operations == [card.cleared]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_the_filament_self_test_drops_other_channels_quiet_reads_and_tells_their_owners(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FILAMENT_DT sets the read mask to its own channel alone, which drops every other channel's
+    read bit. A quiet read waiting on one of those channels would never run, and a later self test
+    of that channel would hand its result to the stale owner."""
+    other_channel = 0
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", other_channel, an_owner_that_only_notes_the_answer(answers)
+    )
+    card.start_a_filament_self_test(CARD_CHANNEL)
+    setattr(card.reader, card.MANGLED + "reader_a_halt", card.stop_after_this_pass)
+    card.run_loop()
+    assert answers == [(other_channel, card.cancelled)]
+    assert card.reader._quiet_card_reads == {}

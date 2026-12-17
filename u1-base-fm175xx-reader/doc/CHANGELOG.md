@@ -2,19 +2,6 @@
 
 ## 0.3.0 - 2026-12-17
 
-- Opens a quiet card read door: `request_quiet_card_read(owner, channel, on_result)` reads one channel
-  for a plugin and hands the answer to `on_result` instead of Klipper, so a plugin can look at a
-  spool's tag (to see whether it is blank, say, before writing it) without the printer blanking or
-  taking up that channel. A real read asked for on the same channel takes over and goes to Klipper as
-  normal.
-- Opens `card_read_pending(channel)`, a read-only check of whether a read of a channel is asked for or
-  under way, so a plugin can wait for the printer's own read instead of reaching for the driver's
-  private flags.
-- Adds to every fragment and changes none of the existing doors. With no quiet read asked for, every
-  read goes to Klipper exactly as before.
-
-## 0.2.0 - 2026-11-14
-
 - Opens a card session hook door: `register_card_session_hook(owner, session_hook)` and
   `unregister_card_session_hook(owner)`. A plugin that wants to act on the card on the reader, such as
   one that works on a mounted spool's tag, needs to run in the reader thread and to know which
@@ -22,8 +9,23 @@
   holds one handler per SAK and another plugin may own that slot, the claim door only fires after a
   failed MIFARE Classic read, and neither says which channel the card is on. The hook is called as
   `session_hook(reader, channel)`, before the card handlers, once per read attempt, and several plugins can hold it at once.
-- Adds to every fragment and changes none of the existing doors. With no plugin registered the
-  reader behaves exactly as before.
+- Opens a quiet card read door: `request_quiet_card_read(owner, channel, on_result)` reads one channel
+  for a plugin and hands the answer to `on_result` instead of Klipper, so a plugin can look at a
+  spool's tag (to see whether it is blank, say, before writing it) without the printer blanking or
+  taking up that channel. A real read asked for on the same channel takes over and goes to Klipper as
+  normal. `on_result` is called exactly once for every accepted quiet read: with the answer, or with
+  `FM175XX_QUIET_CARD_READ_CANCELLED` when a real read took over, a clear dropped it, or the
+  `FILAMENT_DT` self test started on another channel.
+- A quiet read is taken when the reader's pass over that channel starts. One asked for while the
+  channel is already being read waits for the next pass, so it can never take the answer to the
+  printer's own read, and it leaves a clear that is waiting to go out alone: a pulled spool is still
+  cleared.
+- Opens `card_read_pending(channel)`, a read-only check of whether a read of a channel is asked for or
+  under way, so a plugin can wait for the printer's own read instead of reaching for the driver's
+  private flags.
+- Adds to every fragment and changes none of the existing doors. With no plugin registered and no
+  quiet read asked for, the reader behaves exactly as before and every read goes to Klipper.
+- 0.2.0 (the session hook alone) was never released; it is folded in here.
 
 ## 0.1.2 - 2026-12-12
 
