@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 - 2026-12-17
+## 0.3.0 - 2026-12-18
 
 - Opens a card session hook door: `register_card_session_hook(owner, session_hook)` and
   `unregister_card_session_hook(owner)`. A plugin that wants to act on the card on the reader, such as
@@ -8,14 +8,15 @@
   channel it is on, without replacing another plugin's handler. The card type door
   holds one handler per SAK and another plugin may own that slot, the claim door only fires after a
   failed MIFARE Classic read, and neither says which channel the card is on. The hook is called as
-  `session_hook(reader, channel)`, before the card handlers, once per read attempt, and several plugins can hold it at once.
+  `session_hook(reader, channel)` on every card the reader activates, before anything reads it, once
+  per read attempt, and several plugins can hold it at once.
 - Opens a quiet card read door: `request_quiet_card_read(owner, channel, on_result)` reads one channel
   for a plugin and hands the answer to `on_result` instead of Klipper, so a plugin can look at a
   spool's tag (to see whether it is blank, say, before writing it) without the printer blanking or
   taking up that channel. A real read asked for on the same channel takes over and goes to Klipper as
   normal. `on_result` is called exactly once for every accepted quiet read: with the answer, or with
-  `FM175XX_QUIET_CARD_READ_CANCELLED` when a real read took over, a clear dropped it, or the
-  `FILAMENT_DT` self test started on another channel.
+  `FM175XX_QUIET_CARD_READ_CANCELLED` when a real read took over, a clear dropped it, the
+  `FILAMENT_DT` self test started on another channel, or its owner cancelled it.
 - A quiet read is taken when the reader's pass over that channel starts. One asked for while the
   channel is already being read waits for the next pass, so it can never take the answer to the
   printer's own read, and it leaves a clear that is waiting to go out alone: a pulled spool is still
@@ -25,6 +26,15 @@
   private flags.
 - Adds to every fragment and changes none of the existing doors. With no plugin registered and no
   quiet read asked for, the reader behaves exactly as before and every read goes to Klipper.
+- The card session hook no longer waits for another plugin to hold a claim or the card's SAK. After
+  the hooks, the reader turns the
+  field off and selects the card again, so nothing a hook did to the card reaches the read that
+  follows. With no hook registered, the reader does exactly what it did before.
+- Opens `cancel_quiet_card_read(owner, channel)`: a plugin lets its own quiet read go and is answered
+  at once with `FM175XX_QUIET_CARD_READ_CANCELLED`; the read still runs, quietly.
+- Opens `quiet_card_read_active(channel)`, so a hook or handler knows the read it runs in is quiet.
+- `request_quiet_card_read` takes `on_klipper_thread=True` to have every answer delivered on Klipper's
+  own thread, so a plugin need not hand it over itself. Without it, answers come as before.
 - 0.2.0 (the session hook alone) was never released; it is folded in here.
 
 ## 0.1.2 - 2026-12-12
