@@ -1,0 +1,63 @@
+--- a/klippy/extras/pause_resume.py
++++ b/klippy/extras/pause_resume.py
+@@ -14,6 +14,8 @@
+         self.recover_velocity = config.getfloat('recover_velocity', 50.)
+         self.v_sd = None
+         self.print_stats = None
++        self.print_hooks = None
++        self.check_without_move = None
+         self.is_paused = False
+         self.sd_paused = False
+         self.pause_command_sent = False
+@@ -41,6 +43,11 @@
+     def handle_connect(self):
+         self.v_sd = self.printer.lookup_object('virtual_sdcard', None)
+         self.print_stats = self.printer.lookup_object('print_stats', None)
++        self.print_hooks = getattr(self.v_sd, 'print_hooks', None)
++        if self.print_hooks is not None:
++            self.print_hooks.connect_pause()
++            connect = getattr(self.print_hooks, 'connect_resume_without_move', None)
++            self.check_without_move = connect() if connect else None
+     def _handle_cancel_request(self, web_request):
+         logging.info("[pause_resume] request cancel")
+         self.printer.send_event("pause_resume:cancel")
+@@ -81,6 +88,8 @@
+         self.send_pause_command()
+         self.gcode.run_script_from_command("SAVE_GCODE_STATE NAME=PAUSE_STATE")
+         self.is_paused = True
++        if self.print_hooks is not None:
++            self.print_hooks.paused.notify()
+     cmd_PAUSE_help = ("Pauses the current print")
+     def cmd_PAUSE(self, gcmd):
+         if self.print_stats is not None:
+@@ -123,8 +132,12 @@
+         if not self.is_paused:
+             gcmd.respond_info("Print is not paused, resume aborted")
+             return
++        if self.print_hooks is not None:
++            self.print_hooks.check_restore()
+         velocity = gcmd.get_float('VELOCITY', self.recover_velocity)
+         move = gcmd.get_int('MOVE', 1 , minval=0, maxval=1)
++        if not move and self.check_without_move is not None:
++            self.check_without_move()
+         accel = gcmd.get_float('MOVE_ACCEL', 5000.)
+         extrude = gcmd.get_float('EXTRUDE', 0., minval=0., maxval=20.)
+         xy_first = gcmd.get_int('XY_FIRST', 0)
+@@ -133,6 +146,8 @@
+             % (move, velocity, accel, extrude, xy_first))
+         self.send_resume_command()
+         self.is_paused = False
++        if self.print_hooks is not None:
++            self.print_hooks.resumed.notify()
+     cmd_RESUME_help = ("Resumes the print from a pause")
+     def cmd_RESUME(self, gcmd):
+         if self.print_stats is not None:
+@@ -154,6 +169,8 @@
+         if self.is_paused == False:
+             raise gcmd.error(f"!! Not in paused state and cannot be resumed!\r\n")
+ 
++        if self.print_hooks is not None:
++            self.print_hooks.check_restore()
+         try:
+             gcmd.respond_info("Resuming...")
+             rawparams = gcmd.get_raw_command_parameters()

@@ -1,0 +1,31 @@
+--- a/klippy/gcode.py
++++ b/klippy/gcode.py
+@@ -198,7 +198,12 @@
+         self._respond_state("Ready")
+     # Parse input into commands
+     args_r = re.compile('([A-Z_]+|[A-Z*/])')
+-    def _process_commands(self, commands, need_ack=True):
++    def run_sd_line(self, line, hooks, adjustments):
++        with self.mutex:
++            self._process_commands((line,), need_ack=False, sd_hooks=hooks,
++                                   sd_adjustments=adjustments)
++
++    def _process_commands(self, commands, need_ack=True, sd_hooks=None, sd_adjustments=()):
+         # Check if this is the top-level call to avoid duplicate exception handling
+         is_top_level = not getattr(_thread_local, 'in_process_commands', False)
+         if is_top_level:
+@@ -225,8 +230,14 @@
+                 gcmd = GCodeCommand(self, cmd, origline, params, need_ack)
+                 # Invoke handler for command
+                 handler = self.gcode_handlers.get(cmd, self.cmd_default)
++                if sd_adjustments and cmd in ('G0', 'G1'):
++                    original = getattr(sd_hooks, 'move_handler', None) or sd_hooks.card.gcode_move.cmd_G1
++                    if handler == original:
++                        gcmd.sd_motion = (commands[0], sd_adjustments)
+                 try:
+                     handler(gcmd)
++                    if sd_hooks is not None and cmd == 'SET_PRINT_STATS_INFO':
++                        sd_hooks.layer_changed(gcmd)
+                 except self.error as e:
+                     if is_top_level:
+                         str_err = self.printer.extract_coded_message_field(str(e))

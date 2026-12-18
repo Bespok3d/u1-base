@@ -1,0 +1,64 @@
+{
+  "name": "u1-base-gcode-move",
+  "title": "U1 Base: single move speed",
+  "version": "0.1.0-pre.2",
+  "author": "manwhocode",
+  "license": "https://github.com/Bespok3d/u1-base/blob/dev/u1-base-gcode-move/doc/LICENSE",
+  "description": "Lets registered plugins request speed for one direct SD move.\n\nOn its own this opens a registration point and leaves stock operation unchanged. This experimental build targets Snapmaker U1 firmware 2.1.2.159 only. Removing it restores the stock source.",
+  "tagline": "Lets registered plugins request speed for one direct SD move.",
+  "category": "tuning",
+  "channel": "experiment",
+  "printer_specific": true,
+  "changelog": "doc/CHANGELOG.md",
+  "published_at": "2026-12-18",
+  "updated_at": "2026-12-18",
+  "source": "https://github.com/Bespok3d/u1-base",
+  "homepage": null,
+  "publisher": "PLACEHOLDER",
+  "min_daemon_version": "0.14.0",
+  "provides": [
+    {
+      "service": "u1-base-gcode-move"
+    }
+  ],
+  "require": [
+    {
+      "service": "migrate-patch",
+      "cardinality": "one"
+    }
+  ],
+  "conflicts": [],
+  "requires": {
+    "capabilities": [
+      "klipper-generic"
+    ],
+    "variables": []
+  },
+  "permissions": [
+    "klipper-source",
+    "restart"
+  ],
+  "install": {
+    "instrument": [
+      {
+        "class": "klipper-source",
+        "name": "extras/gcode_move.py",
+        "variants": [
+          {
+            "when": {
+              "fw_min": "2.1.2.159",
+              "fw_max": "2.1.2.159"
+            },
+            "diff": "files/patches/gcode_move-v2.1.2.patch"
+          }
+        ]
+      }
+    ],
+    "restart": [
+      "klipper"
+    ]
+  },
+  "conflict_resolutions": [],
+  "files": [],
+  "attributions": "# Attributions - u1-base-gcode-move\n\nPatch by manwhocode for Bespok3d. The target is part of Snapmaker U1 Klipper, by Snapmaker and the Klipper contributors (GPL-3.0). The package ships a unified diff under GPL-3.0-only.\n"
+}

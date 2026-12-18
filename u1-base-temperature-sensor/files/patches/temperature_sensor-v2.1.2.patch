@@ -1,0 +1,64 @@
+--- a/klippy/extras/temperature_sensor.py
++++ b/klippy/extras/temperature_sensor.py
+@@ -4,7 +4,7 @@
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
+ 
+-import logging, os, time, pathlib, queuefile
++import logging, os, time, pathlib, queuefile, math
+ 
+ KELVIN_TO_CELSIUS = -273.15
+ 
+@@ -21,6 +21,9 @@
+         self.max_temp = config.getfloat('max_temp', 99999999.9,
+                                         above=self.min_temp)
+         self.sensor.setup_minmax(self.min_temp, self.max_temp)
++        self._sample_observers = {}
++        self._sample_callbacks = ()
++        self._last_observed_time = None
+         self.sensor.setup_callback(self.temperature_callback)
+         pheaters.register_sensor(config, self)
+         self.last_temp = 0.
+@@ -41,11 +44,42 @@
+         if self.record_temp_timer:
+             self.reactor.update_timer(self.record_temp_timer, self.reactor.NEVER)
+ 
++    def register_temperature_observer(self, owner, callback):
++        if not owner or owner in self._sample_observers or not callable(callback):
++            return False
++        subscription = (callback,)
++        self._sample_observers[owner] = subscription
++        self._refresh_observers()
++
++        def release():
++            if self._sample_observers.get(owner) is subscription:
++                del self._sample_observers[owner]
++                self._refresh_observers()
++        return release
++
++    def _refresh_observers(self):
++        self._sample_callbacks = tuple(entry[0] for entry in self._sample_observers.values())
++
++    def _notify_sample(self, read_time, temp):
++        if not math.isfinite(read_time) or not self.min_temp <= temp <= self.max_temp:
++            return
++        if self._last_observed_time is not None and read_time <= self._last_observed_time:
++            return
++        self._last_observed_time = read_time
++        for callback in self._sample_callbacks:
++            try:
++                callback(read_time, temp)
++            except Exception:
++                logging.exception("Temperature observer failed for %s", self.name)
++
+     def temperature_callback(self, read_time, temp):
+         self.last_temp = temp
+         if temp:
+             self.measured_min = min(self.measured_min, temp)
+             self.measured_max = max(self.measured_max, temp)
++
++        if self._sample_callbacks:
++            self._notify_sample(read_time, temp)
+ 
+     def _record_temp_callback(self, eventtime):
+         if self.record_temp_file:
