@@ -44,19 +44,29 @@ sys.path.insert(0, str(REPO_ROOT / "tests_support"))
 from firmware_stock import CORPUS_ROOT, KLIPPY_PREFIX, firmware_order  # noqa: E402
 
 IMAGE_CACHE = Path.home() / ".cache" / "bespok3d" / "u1-upgrade-images"
-# Every base package declares fw_min 1.3.0, so an older firmware selects no variant of any of them
+# The oldest base packages declare fw_min 1.3.0. Earlier firmware selects no variants
 # and there is nothing about it left to prove.
 OLDEST_BUILD_A_BASE_PACKAGE_FITS = "1.3.0"
 
 
-def owned_klipper_paths() -> list[str]:
+def covers_build(variant: dict[str, object], build: str) -> bool:
+    return (firmware_order(build, str(variant.get("fw_min", build))) >= 0
+            and firmware_order(build, str(variant.get("fw_max", build))) <= 0)
+
+
+def owned_klipper_paths(build: str) -> list[str]:
     """The Snapmaker files the base layer takes over, read from the manifests that declare them."""
     instruments = [
         entry
         for manifest in sorted(REPO_ROOT.glob("u1-base-*/manifest.json"))
         for entry in json.loads(manifest.read_text())["install"]["instrument"]
+        if any(covers_build(variant.get("when", {}), build)
+               for variant in entry.get("variants", [{}]))
     ]
-    return sorted({KLIPPY_PREFIX + str(entry["name"]) for entry in instruments})
+    names = {str(entry["name"]) for entry in instruments}
+    if "extras/virtual_sdcard.py" in names:
+        names.update(("coded_exception.py", "extras/print_stats.py"))
+    return sorted(KLIPPY_PREFIX + name for name in names)
 
 
 def cached_image(download_url: str, image_dir: Path) -> Path:
@@ -130,7 +140,6 @@ def main() -> int:
     parser.add_argument("--image-dir", type=Path, default=IMAGE_CACHE)
     asked = parser.parse_args()
 
-    klipper_paths = owned_klipper_paths()
     downloads, unpublished = wanted_downloads(asked.build, asked.oldest)
     for page_url in unpublished:
         print(f"{page_url}: listed by Snapmaker, no image published yet, harvest again later")
@@ -140,7 +149,8 @@ def main() -> int:
     missed = [
         build
         for build, download_url in downloads
-        if not harvest_build(build, download_url, klipper_paths, asked.corpus, asked.image_dir)
+        if not harvest_build(build, download_url, owned_klipper_paths(build),
+                             asked.corpus, asked.image_dir)
     ]
     for build, _ in downloads:
         outcome = "no Klipper source found in the image" if build in missed else "harvested"

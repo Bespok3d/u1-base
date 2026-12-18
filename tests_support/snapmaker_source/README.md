@@ -17,6 +17,15 @@ the base layer takes over, at the paths Klipper puts them:
 Adding a firmware here is all it takes to widen the proof: the tests read whatever directories are
 present.
 
+## Additional print hook fixtures
+
+For 2.1.2.159 the test runner also reads gcode.py, coded_exception.py and the extras
+virtual_sdcard.py, gcode_move.py, pause_resume.py, print_stats.py and temperature_sensor.py.
+All seven were copied from home/lava/klipper/klippy in the official image named below.
+The exception and print statistics helpers are test inputs only. The image SHA256 is
+9c50d511014937a07c0e9778fccfe36fbd3ad8c33f07877fa23b3227d75ca566.
+Other builds have no matching variant for these proposed owners.
+
 ## Where each one came from
 
 | Firmware | Taken from |

@@ -43,6 +43,12 @@ Plugins:
 - **u1-base-shaper-defs** - Carries upstream Klipper's corrected EI, 2HUMP_EI and 3HUMP_EI input
   shaper maths into Snapmaker's `extras/shaper_defs.py`. A behaviour replacement.
 
+## Experimental print hooks
+
+The [print hook proposal](PRINT-HOOKS.md) adds five independent patch owners for build
+2.1.2.159. They stay outside the default Collection pending review. Each owner modifies only
+its named source file. Feature policy belongs in the subscribing plugin.
+
 ## Layout
 
 ```text

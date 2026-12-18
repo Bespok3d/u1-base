@@ -1,0 +1,305 @@
+--- a/klippy/extras/virtual_sdcard.py
++++ b/klippy/extras/virtual_sdcard.py
+@@ -36,6 +36,218 @@
+ PL_PRINT_OBJECTS_ENV = "pl_print_objects_env.json"
+ PL_PRINT_EXCLUDE_OBJECTS_ENV = "pl_print_exclude_objects_env.json"
+ PL_PRINT_PURIFIER_ENV = "pl_print_purifier_env.json"
++
++class PrintHook:
++    """A stable snapshot permits an owner to leave during notification."""
++    def __init__(self, changed=None):
++        self.changed = changed
++        self.owners = {}
++        self.callbacks = ()
++
++    def register(self, owner, callback):
++        if not owner or owner in self.owners or not callable(callback):
++            return False
++        subscription = (callback,)
++        self.owners[owner] = subscription
++        self._refresh()
++
++        def release():
++            if self.owners.get(owner) is subscription:
++                del self.owners[owner]
++                self._refresh()
++        return release
++
++    def _refresh(self):
++        self.callbacks = tuple(entry[0] for entry in self.owners.values())
++        if self.changed is not None:
++            self.changed()
++
++    def notify(self, *args):
++        for callback in self.callbacks:
++            try:
++                callback(*args)
++            except Exception:
++                logging.exception("Failed to notify a print observer")
++
++
++class PrintHooks:
++    api_version = 1
++
++    def __init__(self, card):
++        self.card = card
++        self.active = False
++        self.last_layer = None
++        self.guards = PrintHook()
++        self.before_resume = PrintHook()
++        self.before_restore = PrintHook()
++        self.without_move = PrintHook()
++        self.dispatch_line = None
++        self.lines = PrintHook(self._refresh_dispatch)
++        self.moves = PrintHook(self._refresh_dispatch)
++        self.layers = PrintHook(self._refresh_dispatch)
++        self.paused = PrintHook()
++        self.resumed = PrintHook()
++        self.ended = PrintHook()
++        self.register_before_resume = self.before_resume.register
++        self.register_line_filter = self.lines.register
++        self.register_end = self.ended.register
++        if hasattr(card.gcode, 'run_sd_line'):
++            self.register_after_layer = self.layers.register
++            if getattr(card.gcode_move, 'accepts_sd_speed', False):
++                self.move_handler = card.gcode_move.cmd_G1
++                self.register_motion_filter = self._register_motion_filter
++        printer = card.printer
++        printer.register_event_handler('print_stats:stop', self.finish)
++        printer.register_event_handler('virtual_sdcard:reset_file', self.finish)
++        printer.register_event_handler('klippy:shutdown', self.finish)
++        printer.register_event_handler('klippy:disconnect', self.finish)
++
++    def _refresh_dispatch(self):
++        listening = self.lines.callbacks or self.moves.callbacks or self.layers.callbacks
++        self.dispatch_line = self.dispatch if listening else None
++
++    def connect_resume_without_move(self):
++        self.register_before_resume_without_move = self.without_move.register
++        return self.check_resume_without_move
++
++    def connect_pause(self):
++        self.register_start_guard = self.guards.register
++        self.register_before_restore = self.before_restore.register
++        self.register_after_pause = self.paused.register
++        self.register_after_resume = self.resumed.register
++
++    def register_temperature_observer(self, owner, sensor, callback):
++        source = self.card.printer.lookup_object('temperature_sensor ' + sensor, None)
++        subscribe = getattr(source, 'register_temperature_observer', None)
++        if subscribe is None:
++            return False
++        return subscribe(owner, callback)
++
++    def _register_motion_filter(self, owner, interested, adjust):
++        if not callable(interested) or not callable(adjust):
++            return False
++
++        selected = (adjust,)
++
++        def select(line):
++            return selected if interested(line) else ()
++        return self.moves.register(owner, select)
++
++    def _check(self, hook):
++        try:
++            for check in hook.callbacks:
++                check()
++        except self.card.gcode.error:
++            raise
++        except Exception as error:
++            raise self.card.gcode.error(str(error)) from error
++
++    def check_start(self):
++        self._check(self.guards)
++
++    def check_restore(self):
++        self.check_start()
++        self._check(self.before_restore)
++
++    def check_resume_without_move(self):
++        self._check(self.without_move)
++
++    def prepare(self):
++        self.check_restore()
++        starting = not self.active
++        self.active = True
++        try:
++            self._check(self.before_resume)
++        except Exception:
++            if starting:
++                self.finish()
++            raise
++
++    def finish(self):
++        if not self.active:
++            return
++        self.active = False
++        self.last_layer = None
++        self.ended.notify()
++
++    def layer_changed(self, gcmd):
++        layer = self.card.print_stats.info_current_layer
++        if not layer or layer == self.last_layer or gcmd.get_int('CURRENT_LAYER', 0) != layer:
++            return
++        self.last_layer = layer
++        self.layers.notify(gcmd)
++
++    def _select_moves(self, line):
++        selectors = self.moves.callbacks
++        try:
++            if len(selectors) == 1:
++                return selectors[0](line)
++            return tuple(adjust for select in selectors for adjust in select(line))
++        except Exception:
++            logging.exception("SD move selection failed")
++            return ()
++
++    def _command(self, line):
++        command = line.partition(';')[0].strip().upper()
++        if command.startswith('N'):
++            command = re.sub(r'^N\s*\d+\s*', '', command)
++        return command
++
++    def _preserve_shutdown(self, original):
++        command = self._command(original)
++        if command.startswith(('TURN_OFF_HEATERS', 'M112', 'PRINT_END', 'CANCEL_PRINT')):
++            return True
++        if command.startswith('SET_HEATER_TEMPERATURE'):
++            targets = re.findall(r'\bTARGET\s*=\s*([^\s*]+)', command)
++        elif command.startswith(('M104', 'M109', 'M140', 'M190')):
++            targets = re.findall(r'S\s*([+-]?[0-9.]*)', command)
++        else:
++            return False
++        # A missing, ambiguous or invalid target may turn heat off.
++        try:
++            return len(targets) != 1 or not 0. < float(targets[0]) < float('inf')
++        except ValueError:
++            return True
++
++    def _transform(self, original):
++        line = original
++        try:
++            for transform in self.lines.callbacks:
++                line = transform(line)
++                if line is original:
++                    continue
++                if not isinstance(line, str) or '\x00' in line or '\n' in line or '\r' in line[:-1]:
++                    raise ValueError("Invalid SD line filter result")
++        except Exception as error:
++            if self._preserve_shutdown(original):
++                logging.exception("Ignoring failed filter on a shutdown command")
++                return original
++            # Stock interprets embedded error payloads as instructions to continue.
++            raise self.card.gcode.error("SD line filter failed", action='cancel') from error
++        if line is not original and line != original and self._preserve_shutdown(original):
++            return original
++        return line
++
++    def dispatch(self, line):
++        if self.lines.callbacks:
++            filtered = self._transform(line)
++            if filtered is not line and filtered != line:
++                return self.card.gcode.run_script(filtered)
++        if not self.moves.callbacks and not self.layers.callbacks:
++            return self.card.gcode.run_script(line)
++        if line.startswith(('G1 ', 'G0 ')):
++            move = True
++        else:
++            command = self._command(line)
++            if self.layers.callbacks and command.startswith('SET_PRINT_STATS_INFO'):
++                return self.card.gcode.run_sd_line(line, self, ())
++            move = command.startswith(('G1', 'G0')) and not command[2:3].isdigit()
++        if move and self.moves.callbacks:
++            selected = self._select_moves(line)
++            if selected:
++                return self.card.gcode.run_sd_line(line, self, selected)
++        return self.card.gcode.run_script(line)
++
+ 
+ class VirtualSD:
+     def __init__(self, config):
+@@ -162,6 +374,7 @@
+             "SDCARD_PRINT_PL_RESTORE", self.cmd_SDCARD_PRINT_PL_RESTORE)
+         self.gcode.register_command(
+             "SDCARD_PRINT_PL_CLEAR_ENV", self.cmd_SDCARD_PRINT_PL_CLEAR_ENV)
++        self.print_hooks = PrintHooks(self)
+     def handle_shutdown(self):
+         if self.work_timer is not None:
+             self.must_pause_work = True
+@@ -250,9 +463,14 @@
+             error = '{"coded": "0001-0531-0000-0001", "msg":"%s", "action": "none"}' % ("SD busy")
+             raise self.gcode.error(error)
+             # raise self.gcode.error("SD busy")
++        self.print_hooks.prepare()
+         self.must_pause_work = False
+-        self.work_timer = self.reactor.register_timer(
+-            self.work_handler, self.reactor.NOW)
++        try:
++            self.work_timer = self.reactor.register_timer(
++                self.work_handler, self.reactor.NOW)
++        except Exception:
++            self.print_hooks.finish()
++            raise
+     def do_cancel(self):
+         if self.current_file is not None:
+             self.do_pause()
+@@ -317,6 +535,7 @@
+     cmd_SDCARD_PRINT_FILE_help = "Loads a SD file and starts the print.  May "\
+         "include files in subdirectories."
+     def cmd_SDCARD_PRINT_FILE(self, gcmd):
++        self.print_hooks.check_start()
+         if self.work_timer is not None:
+             error = '{"coded": "0001-0531-0000-0001", "msg":"%s", "action": "none"}' % ("SD busy")
+             raise gcmd.error(error)
+@@ -359,6 +578,7 @@
+     cmd_SDCARD_PRINT_FILE_WITH_PARAMETERS_help = "Loads a SD file and starts the print.  May "\
+         "include files in subdirectories."
+     def cmd_SDCARD_PRINT_FILE_WITH_PARAMETERS(self, gcmd):
++        self.print_hooks.check_start()
+         if self.work_timer is not None:
+             error = '{"coded": "0001-0531-0000-0001", "msg":"%s", "action": "none"}' % ("SD busy")
+             raise gcmd.error(error)
+@@ -511,6 +731,7 @@
+         self.file_size = fsize
+         self.print_stats.set_current_file(filename, reprint)
+     def cmd_M24(self, gcmd):
++        self.print_hooks.check_resume_without_move()
+         # Start/resume SD print
+         self.do_resume()
+     def cmd_M25(self, gcmd):
+@@ -539,6 +760,13 @@
+         return self.cmd_from_sd
+     # Background work timer
+     def work_handler(self, eventtime):
++        try:
++            return self._dispatch_file(eventtime)
++        finally:
++            if self.print_stats.state != 'paused':
++                self.print_hooks.finish()
++
++    def _dispatch_file(self, eventtime):
+         logging.info("Starting SD card print, file: %s, position %d",
+                      self.current_file.name, self.file_position)
+         self.reactor.unregister_timer(self.work_timer)
+@@ -650,7 +878,11 @@
+                     interval_start_time, interval_end_time = \
+                         self.record_power_loss_info(interval_start_time, interval_end_time)
+ 
+-                    self.gcode.run_script(line)
++                    dispatch = self.print_hooks.dispatch_line
++                    if dispatch is not None:
++                        dispatch(line)
++                    else:
++                        self.gcode.run_script(line)
+                     self.current_line_gcode = line
+                     self.record_pl_print_file_move_env(line, self.lines, self.file_position)
+                 except Exception as e:
+@@ -1627,6 +1859,7 @@
+             return
+         homing_xyz_override._load_bed_mesh_profile()
+     def restore_print(self):
++        self.print_hooks.check_start()
+         msm = self.printer.lookup_object('machine_state_manager', None)
+         self.print_task_config = self.printer.lookup_object('print_task_config', None)
+         try:

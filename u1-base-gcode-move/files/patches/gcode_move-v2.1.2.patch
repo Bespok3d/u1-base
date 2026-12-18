@@ -1,0 +1,54 @@
+--- a/klippy/extras/gcode_move.py
++++ b/klippy/extras/gcode_move.py
+@@ -3,9 +3,29 @@
+ # Copyright (C) 2016-2021  Kevin O'Connor <kevin@koconnor.net>
+ #
+ # This file may be distributed under the terms of the GNU GPLv3 license.
+-import logging, copy
++import logging, copy, math
+ 
+ class GCodeMove:
++    accepts_sd_speed = True
++
++    def _sd_speed(self, motion, origin):
++        line, adjustments = motion
++        target = tuple(self.last_position)
++        selected = None
++        try:
++            for adjust in adjustments:
++                speed = adjust(line, origin, target, self.speed)
++                if type(speed) is not float and type(speed) is not int:
++                    return self.speed
++                if not math.isfinite(speed) or speed <= 0.:
++                    return self.speed
++                if selected is None or speed < selected:
++                    selected = speed
++        except Exception:
++            logging.exception("SD speed adjustment failed")
++            return self.speed
++        return self.speed if selected is None else selected
++
+     def __init__(self, config):
+         self.printer = printer = config.get_printer()
+         printer.register_event_handler("klippy:ready", self._handle_ready)
+@@ -113,6 +133,10 @@
+             self.last_position = self.position_with_transform()
+     # G-Code movement commands
+     def cmd_G1(self, gcmd):
++        motion = getattr(gcmd, 'sd_motion', None)
++        if motion:
++            gcmd.sd_motion = None
++            origin = tuple(self.last_position)
+         # Move
+         delta_e = 0
+         params = gcmd.get_command_parameters()
+@@ -158,7 +182,8 @@
+             extruder.printing_e_pos += delta_e
+             if extruder.printing_e_pos > 0:
+                 extruder.printing_e_pos = 0
+-        self.move_with_transform(self.last_position, self.speed)
++        move_speed = self._sd_speed(motion, origin) if motion else self.speed
++        self.move_with_transform(self.last_position, move_speed)
+     # G-Code coordinate manipulation
+     def cmd_G20(self, gcmd):
+         # Set units to inches
