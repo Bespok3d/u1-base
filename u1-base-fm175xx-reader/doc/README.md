@@ -18,7 +18,7 @@ registered, the reader behaves exactly as it does today.
 | `register_card_handler(claim, reader_fn)` | Claims a card the stock read failed on, and reads it instead |
 | `register_card_session_hook(owner, session_hook)` | Runs on every card the reader activates, before anything reads it, and is told the channel; several plugins can hold it at once |
 | `unregister_card_session_hook(owner)` | Lets that plugin's hook go; the others keep theirs |
-| `request_quiet_card_read(owner, channel, on_result, on_klipper_thread=False)` | Reads one channel for that plugin alone: the answer goes to `on_result`, never to Klipper |
+| `request_quiet_card_read(owner, channel, on_result, on_klipper_thread=False, fail_fast=False)` | Reads one channel for that plugin alone: the answer goes to `on_result`, never to Klipper |
 | `cancel_quiet_card_read(owner, channel)` | Lets that plugin's quiet read go; its owner is answered at once |
 | `quiet_card_read_active(channel)` | Tells a hook or handler that the read it runs in is a quiet one |
 | `card_read_pending(channel)` | Says whether a read of that channel is asked for or under way |
@@ -79,6 +79,15 @@ that owner has no quiet read there, or it has already been answered.
 a quiet one. A session hook with side effects of its own (one that reports a tag somewhere directly)
 checks it to keep a quiet read quiet. Card handlers and claims are not told the channel, so a plugin
 that needs this in its handler notes the channel in its session hook, which runs first.
+
+With `fail_fast=True` a quiet read gives up on an empty holder after
+`FM175XX_QUIET_READ_NO_CARD_TRIES` (3) wake-ups that nothing answers, and its owner hears
+`FM175XX_CARD_ACTIVATE_ERR` at once instead of after the full stock retries, which take several
+seconds. Only a holder where nothing answers is given up early: any other activation error means a
+card is there, and it is retried in full. It applies to that one quiet read alone, on every firmware:
+the printer's own reads keep every retry, and a real read that takes over the channel does too.
+Firmware 2.1 and newer have a fail-fast of their own, `enable_first_scan_fail_fast()`, which stock
+turns on once at startup for the next scan of every channel; this door does not touch it.
 
 `write_nfc_type2_pages(start_page, data)` writes `data`, whole 4-byte pages, from `start_page` on,
 to the card that is selected, so call it where `read_nfc_type2_pages` is called: in a session hook or

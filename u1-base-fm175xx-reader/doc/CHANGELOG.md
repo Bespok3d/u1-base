@@ -10,8 +10,12 @@
   UID, lock and capability container pages, and the config and password pages after the user memory)
   is written only with `allow_protected_pages=True`. A request that touches one without it writes
   nothing and returns `FM175XX_TYPE2_PAGE_PROTECTED`.
-- Adds to every fragment and changes none of the existing doors. With no plugin calling it, the reader
-  behaves exactly as before.
+- `request_quiet_card_read` takes `fail_fast=True`: that quiet read gives up on an empty holder after
+  3 wake-ups nothing answers, so its owner hears about an empty holder in a fraction of a second
+  instead of after the full retries. It works on every firmware from 1.3 on, and touches neither the
+  printer's own reads nor the stock fail-fast that firmware 2.1 and newer turn on at startup.
+- Adds to every fragment and changes none of the existing doors. With no plugin calling them, the
+  reader behaves exactly as before.
 
 ## 0.3.0 - 2026-12-18
 

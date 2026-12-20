@@ -58,7 +58,9 @@ DOORS = (
     "def selected_card_atqa(self):",
     "def register_card_session_hook(self, owner, session_hook):",
     "def unregister_card_session_hook(self, owner):",
-    "def request_quiet_card_read(self, owner, channel, on_result, on_klipper_thread=False):",
+    "def request_quiet_card_read(\n"
+    "        self, owner, channel, on_result, on_klipper_thread=False, fail_fast=False\n"
+    "    ):",
     "def card_read_pending(self, channel):",
     "def cancel_quiet_card_read(self, owner, channel):",
     "def quiet_card_read_active(self, channel):",
@@ -201,7 +203,8 @@ class ReaderWithOneCard:
         self.field_on = namespace["FM175XX_CW_ENABLE"]
         self.activate_error = namespace["FM175XX_CARD_ACTIVATE_ERR"]
         self.cleared = namespace["FM175XX_CARD_INFO_CLEAR"]
-        self.cancelled = namespace["FM175XX_QUIET_CARD_READ_CANCELLED"]
+        # Absent from stock source, which a test also runs here to compare against.
+        self.cancelled = namespace.get("FM175XX_QUIET_CARD_READ_CANCELLED")
         self.reader: Any = object.__new__(namespace["FM175XXReader"])
         self._attach_chip_stand_ins(namespace["FM175XX_SELF_TEST_STAGE_STOP"])
         self.self_test_doing = namespace["FM175XX_SELF_TEST_STAGE_DOING"]
@@ -291,6 +294,16 @@ class ReaderWithOneCard:
         setattr(self.reader, self.MANGLED + "self_test_times", 1)
         setattr(self.reader, self.MANGLED + "self_test_success_cnt", 0)
         setattr(self.reader, self.MANGLED + "self_test_stage", self.self_test_ready)
+
+    def with_an_empty_holder(self, activation_error: str = "FM175XX_CARD_WAKEUP_ERR") -> None:
+        """No card answers on the channel: every activation fails with `activation_error`."""
+        failure = int(self.driver_module[activation_error])
+
+        def activate_nothing() -> int:
+            self.chip_steps.append("activate")
+            return failure
+
+        setattr(self.reader, self.MANGLED + "reader_a_activate", activate_nothing)
 
     def with_no_read_pending(self) -> None:
         setattr(self.reader, self.MANGLED + "card_info_read_flag", 0)
@@ -1179,3 +1192,107 @@ def test_a_tag_that_cannot_be_read_is_never_written(
     setattr(card.reader, card.MANGLED + "command_exe", no_answer)
     result = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD)
     assert result == (card.driver_module["FM175XX_CARD_READ_ERR"], 0)
+
+
+QUIET_READ_NO_CARD_TRIES = 3
+FEWEST_STOCK_TRIES_ON_AN_EMPTY_HOLDER = 6 * 8
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_fail_fast_quiet_read_gives_up_on_an_empty_holder_after_three_tries(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    card.with_an_empty_holder()
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers), fail_fast=True
+    )
+    card.run_loop()
+    assert card.activations() == QUIET_READ_NO_CARD_TRIES
+    assert answers == [(CARD_CHANNEL, card.activate_error)]
+    assert card.reports == []
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_quiet_read_without_fail_fast_keeps_every_retry(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    card.with_an_empty_holder()
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers)
+    )
+    card.run_loop()
+    assert card.activations() >= FEWEST_STOCK_TRIES_ON_AN_EMPTY_HOLDER
+    assert answers == [(CARD_CHANNEL, card.activate_error)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_klipper_s_read_that_takes_over_a_fail_fast_quiet_read_keeps_every_retry(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    card.with_an_empty_holder()
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_only_notes_the_answer(answers), fail_fast=True
+    )
+    card.reader.request_read_card_info(CARD_CHANNEL)
+    card.run_loop()
+    assert card.activations() >= FEWEST_STOCK_TRIES_ON_AN_EMPTY_HOLDER
+    assert answers == [(CARD_CHANNEL, card.cancelled)]
+    assert card.reports == [(CARD_CHANNEL, card.activate_error)]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_fail_fast_quiet_read_only_gives_up_when_nothing_answers(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A collision means cards are there, so it is retried in full like stock."""
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    card.with_an_empty_holder("FM175XX_CARD_COLL_ERR")
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers), fail_fast=True
+    )
+    card.run_loop()
+    assert card.activations() >= FEWEST_STOCK_TRIES_ON_AN_EMPTY_HOLDER
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_fail_fast_quiet_read_of_a_card_reads_it(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card = a_card_with_a_plugin_handler(fragment, release, monkeypatch)
+    card.with_no_read_pending()
+    answers: list[tuple[int, int]] = []
+    card.reader.request_quiet_card_read(
+        "spool_tags", CARD_CHANNEL, an_owner_that_notes_the_answer(card, answers), fail_fast=True
+    )
+    card.run_loop()
+    assert answers == [(CARD_CHANNEL, card.ok)]
+    assert card.activations() == 1
+
+
+def wake_ups_on_an_empty_holder(source: str, monkeypatch: pytest.MonkeyPatch) -> int:
+    """How many times Klipper's own read of an empty holder tries to wake a card."""
+    holder = ReaderWithOneCard(source, monkeypatch, PLUGIN_HANDLED_SAK)
+    holder.with_an_empty_holder()
+    holder.run_loop()
+    return holder.activations()
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_with_nothing_registered_an_empty_holder_is_retried_exactly_as_stock(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stock = wake_ups_on_an_empty_holder(stock_text(KLIPPER_PATH, release), monkeypatch)
+    patched = wake_ups_on_an_empty_holder(patched_source(fragment, release), monkeypatch)
+    assert patched == stock
+    assert stock >= FEWEST_STOCK_TRIES_ON_AN_EMPTY_HOLDER
