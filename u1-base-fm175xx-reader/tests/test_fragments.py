@@ -62,6 +62,7 @@ DOORS = (
     "def card_read_pending(self, channel):",
     "def cancel_quiet_card_read(self, owner, channel):",
     "def quiet_card_read_active(self, channel):",
+    "def write_nfc_type2_pages(self, start_page, data, allow_protected_pages=False):",
 )
 
 CARD_CHANNEL = 2
@@ -188,6 +189,7 @@ class ReaderWithOneCard:
             monkeypatch.setitem(sys.modules, hardware_module, types.ModuleType(hardware_module))
         namespace: dict[str, Any] = {}
         exec(compile(patched, KLIPPER_PATH, "exec"), namespace)  # noqa: S102
+        self.driver_module = namespace
         self.card_sak = card_sak
         self.stop_signal = StopSignal()
         self.picc = namespace["Fm175xxPiccMetaData"]()
@@ -973,3 +975,207 @@ def test_cancelling_from_inside_the_answer_does_not_answer_twice(
     assert answers == [(CARD_CHANNEL, card.ok)]
     assert cancelled == [False]
     assert card.reports == []
+
+
+NTAG213_CAPABILITY_CONTAINER = [0xE1, 0x10, 0x12, 0x00]
+NTAG213_LAST_USER_PAGE = 39
+NTAG213_PAGE_COUNT = 45
+NTAG213_PASSWORD_PAGE = 43
+TYPE2_READ = 0x30
+TYPE2_WRITE = 0xA2
+TYPE2_ACK = 0x0A
+TYPE2_NAK = 0x00
+SPOOL_RECORD = [0x03, 0x10, 0xD1, 0x01, 0x0C, 0x55, 0x04, 0x65]
+
+
+class Ntag213:
+    """An NTAG213 on the reader, answering READ and WRITE the way the reader chip hands them back:
+    a READ returns four pages and wraps at the end of memory, a WRITE answers with a 4-bit ACK, and
+    the password page always reads as zeros. `commands` keeps every command the tag was sent."""
+
+    def __init__(self, capability_container: list[int]) -> None:
+        self.memory = [0] * (NTAG213_PAGE_COUNT * 4)
+        self.memory[12:16] = capability_container
+        self.commands: list[list[int]] = []
+        self.refused_page: int | None = None
+        self.page_that_keeps_old_bytes: int | None = None
+
+    def command_exe(self, cmd: Any) -> types.SimpleNamespace:
+        sent = list(cmd.send_buff[0 : cmd.bytes_to_send])
+        self.commands.append(sent)
+        if sent[0] == TYPE2_READ:
+            return self._answer(self._read_four_pages(sent[1]))
+        return self._answer([self._write_page(sent[1], sent[2:6])])
+
+    def writes(self) -> list[int]:
+        return [command[1] for command in self.commands if command[0] == TYPE2_WRITE]
+
+    def page(self, page: int) -> list[int]:
+        return self.memory[page * 4 : page * 4 + 4]
+
+    def _read_four_pages(self, first_page: int) -> list[int]:
+        pages = [(first_page + offset) % NTAG213_PAGE_COUNT for offset in range(4)]
+        return [byte for page in pages for byte in self._page_as_read(page)]
+
+    def _page_as_read(self, page: int) -> list[int]:
+        if page == NTAG213_PASSWORD_PAGE:
+            return [0, 0, 0, 0]
+        return self.page(page)
+
+    def _write_page(self, page: int, page_bytes: list[int]) -> int:
+        if page == self.refused_page:
+            return TYPE2_NAK
+        if page != self.page_that_keeps_old_bytes:
+            self.memory[page * 4 : page * 4 + 4] = page_bytes
+        return TYPE2_ACK
+
+    @staticmethod
+    def _answer(reply: list[int]) -> types.SimpleNamespace:
+        received = types.SimpleNamespace(recv_buff=reply, bytes_recved=len(reply))
+        return types.SimpleNamespace(err_code=0, out_param=received)
+
+
+def a_reader_holding(
+    tag: Ntag213, fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> ReaderWithOneCard:
+    card = ReaderWithOneCard(patched_source(fragment, release), monkeypatch, PLUGIN_HANDLED_SAK)
+    setattr(card.reader, card.MANGLED + "command_exe", tag.command_exe)
+    return card
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_writing_user_pages_writes_and_checks_each_one(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD)
+    assert result == (card.ok, 2)
+    assert tag.page(4) + tag.page(5) == SPOOL_RECORD
+    assert [command[:2] for command in tag.commands[1:]] == [
+        [TYPE2_WRITE, 4],
+        [TYPE2_READ, 4],
+        [TYPE2_WRITE, 5],
+        [TYPE2_READ, 5],
+    ]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_the_last_user_page_is_written(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(NTAG213_LAST_USER_PAGE, [1, 2, 3, 4])
+    assert result == (card.ok, 1)
+    assert tag.page(NTAG213_LAST_USER_PAGE) == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+@pytest.mark.parametrize(
+    ("start_page", "page_count"),
+    [(0, 1), (2, 1), (3, 1), (NTAG213_LAST_USER_PAGE + 1, 1), (NTAG213_LAST_USER_PAGE - 1, 3)],
+)
+def test_a_page_outside_user_memory_is_refused_and_nothing_is_written(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch, start_page: int, page_count: int
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(start_page, [0x5A] * (page_count * 4))
+    assert result == (card.driver_module["FM175XX_TYPE2_PAGE_PROTECTED"], 0)
+    assert tag.writes() == []
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_protected_page_asked_for_is_written_without_a_read_back(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The password page never reads back what was written, so a protected page is trusted to
+    its ACK alone."""
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(
+        NTAG213_PASSWORD_PAGE, [0x12, 0x34, 0x56, 0x78], allow_protected_pages=True
+    )
+    assert result == (card.ok, 1)
+    assert tag.page(NTAG213_PASSWORD_PAGE) == [0x12, 0x34, 0x56, 0x78]
+    assert tag.commands[-1][:2] == [TYPE2_WRITE, NTAG213_PASSWORD_PAGE]
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_blank_tag_has_no_user_memory_until_its_capability_container_is_written(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = Ntag213([0, 0, 0, 0])
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    refused = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD)
+    container = card.reader.write_nfc_type2_pages(
+        3, NTAG213_CAPABILITY_CONTAINER, allow_protected_pages=True
+    )
+    written = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD)
+    assert refused == (card.driver_module["FM175XX_TYPE2_PAGE_PROTECTED"], 0)
+    assert container == (card.ok, 1)
+    assert written == (card.ok, 2)
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_page_the_tag_refuses_stops_the_write_and_says_how_far_it_got(
+    fragment: str,
+    release: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    tag.refused_page = 5
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD + [9, 9, 9, 9])
+    assert result == (card.driver_module["FM175XX_CARD_WRITE_ERR"], 1)
+    assert tag.writes() == [4, 5]
+    assert "type 2 page 5" in caplog.text
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_page_that_does_not_read_back_as_written_is_a_failed_write(
+    fragment: str,
+    release: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    tag.page_that_keeps_old_bytes = 5
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD + [9, 9, 9, 9])
+    assert result == (card.driver_module["FM175XX_CARD_WRITE_ERR"], 1)
+    assert tag.writes() == [4, 5]
+    assert "type 2 page 5" in caplog.text
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+@pytest.mark.parametrize(
+    "data", [[], [1, 2, 3], [1, 2, 3, 256], [1, 2, 3, -1], "text"]
+)
+def test_data_that_is_not_whole_pages_of_bytes_is_refused_before_the_tag_is_touched(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch, data: Any
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+    result = card.reader.write_nfc_type2_pages(4, data)
+    assert result == (card.driver_module["FM175XX_PARAM_ERR"], 0)
+    assert tag.commands == []
+
+
+@pytest.mark.parametrize(("fragment", "release"), FITTING_PAIRS)
+def test_a_tag_that_cannot_be_read_is_never_written(
+    fragment: str, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = Ntag213(NTAG213_CAPABILITY_CONTAINER)
+    card = a_reader_holding(tag, fragment, release, monkeypatch)
+
+    def no_answer(_cmd: Any) -> types.SimpleNamespace:
+        received = types.SimpleNamespace(recv_buff=[], bytes_recved=0)
+        timed_out = card.driver_module["FM175XX_CARD_TIMER_ERR"]
+        return types.SimpleNamespace(err_code=timed_out, out_param=received)
+
+    setattr(card.reader, card.MANGLED + "command_exe", no_answer)
+    result = card.reader.write_nfc_type2_pages(4, SPOOL_RECORD)
+    assert result == (card.driver_module["FM175XX_CARD_READ_ERR"], 0)

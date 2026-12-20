@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+
+- Opens a write door: `write_nfc_type2_pages(start_page, data, allow_protected_pages=False)` beside
+  `read_nfc_type2_pages`, so a plugin that writes NTAG tags no longer builds WRITE commands itself
+  through `transceive`. It reads every user page back after writing it and returns
+  `(result, pages_written)`, so a caller always knows how far a failed write got.
+- The write door is guarded: a page outside the user memory the tag's capability container names (the
+  UID, lock and capability container pages, and the config and password pages after the user memory)
+  is written only with `allow_protected_pages=True`. A request that touches one without it writes
+  nothing and returns `FM175XX_TYPE2_PAGE_PROTECTED`.
+- Adds to every fragment and changes none of the existing doors. With no plugin calling it, the reader
+  behaves exactly as before.
+
 ## 0.3.0 - 2026-12-18
 
 - Opens a card session hook door: `register_card_session_hook(owner, session_hook)` and

@@ -29,7 +29,7 @@ Plugins:
 - **u1-base-fm175xx-reader**: Opens hook doors in Snapmaker's `fm175xx_reader.py`: a SAK-keyed
   card-type-handler registry, a claim-based card-handler registry, a card session hook that runs on
   every card and is told the channel, and a quiet card read whose answer goes to the plugin instead
-  of Klipper and that its owner can cancel, so other plugins
+  of Klipper and that its owner can cancel, and a guarded NTAG page write, so other plugins
   can add RFID card support without editing Snapmaker's driver. Alone it changes nothing.
 - **u1-base-filament-detect**: Opens a hook door in Snapmaker's `filament_detect.py`: a
   card-protocol-parser registry, so other plugins can report live filament info without editing
