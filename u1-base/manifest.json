@@ -21,7 +21,7 @@
     },
     {
       "id": "u1-base-fm175xx-reader",
-      "version": ">=0.1.1"
+      "version": ">=0.3.0"
     },
     {
       "id": "u1-base-filament-detect",

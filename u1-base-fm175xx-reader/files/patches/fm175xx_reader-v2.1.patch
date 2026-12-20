@@ -3,26 +3,92 @@
 # (paxx12), GPL-3.0. Origin recorded 2026-07-28.
 --- a/klippy/extras/fm175xx_reader.py
 +++ b/klippy/extras/fm175xx_reader.py
-@@ -122,6 +122,9 @@
+@@ -122,6 +122,20 @@
  # RFID card type
  FM175XX_MIFARE_CARD_TYPE_UNKNOWN        = 0xFF  # unknown type
  FM175XX_MIFARE_CARD_TYPE_M1             = 0x08  # M1
 +FM175XX_MIFARE_CARD_TYPE_NTAG          = 0x00  # NFC Forum Type 2 (NTAG213/215/216, Ultralight)
 +FM175XX_MIFARE_CARD_TYPE_M1_UID        = 0x88  # Mifare Classic UID-only fallback (foreign key, no decode)
 +FM175XX_DESFIRE_RANDOM_UID_PREFIX      = 0x08  # NXP AN10927: random-UID first byte, not a stable tracking key
++FM175XX_QUIET_CARD_READ_CANCELLED      = -100  # a quiet read dropped before any read of it ran
++FM175XX_CARD_FIELD_RESET_SECONDS       = 0.01  # RF field off long enough for a card to fall back to idle
++FM175XX_TYPE2_PAGE_PROTECTED           = -101  # a Type 2 page outside user memory, written only when asked for
++FM175XX_TYPE2_FIRST_USER_PAGE          = 4     # pages 0 to 3 hold the UID, the static lock bytes and the capability container
++FM175XX_TYPE2_CAPABILITY_CONTAINER     = 3     # the capability container page
++FM175XX_TYPE2_CC_SIZE_BYTE             = 2     # the capability container byte that holds the data area size
++FM175XX_TYPE2_CC_SIZE_UNIT             = 8     # the capability container counts the data area in 8-byte units
++FM175XX_TYPE2_BYTES_PER_PAGE           = 4
++FM175XX_TYPE2_WRITE                    = 0xA2  # WRITE: replaces one page
++FM175XX_TYPE2_WRITE_ACK                = 0x0A  # the 4-bit ACK a Type 2 tag sends for a page it wrote
++FM175XX_TYPE2_ACK_BITS                 = 0x0F  # a Type 2 ACK or NAK is 4 bits long
  
  # About M1 Card
  # EEPROM
-@@ -231,6 +234,8 @@
+@@ -183,7 +197,21 @@
+     def __init__(self) -> None:
+         self.err_code = None
+         self.out_param = None
++
++# One quiet card read: who asked, how to answer it, and whether it has been answered
++class Fm175xxQuietCardRead:
++    def __init__(self, owner, on_result, on_klipper_thread):
++        self.owner = owner
++        self.on_result = on_result
++        self.on_klipper_thread = on_klipper_thread
++        self.answered = False
+ 
++    def tell_owner(self, channel, card_op_result, card_type, card_data):
++        try:
++            self.on_result(channel, card_op_result, card_type, card_data)
++        except Exception as result_err:
++            logging.error("quiet card read %s: %s", self.owner, result_err)
++
+ # Fm175xx Reader
+ class FM175XXReader:
+     def __init__(self, config) -> None:
+@@ -231,6 +259,12 @@
          self._first_scan_fail_fast = False
          self.__stop_event = threading.Event()
          self.__card_info_deal_cb = None
 +        self._card_type_handlers = {}
 +        self._card_claim_handlers = []
++        self._card_session_hooks = {}
++        self._quiet_card_reads = {}
++        self._quiet_card_reads_in_pass = {}
++        self._quiet_card_reads_lock = threading.Lock()
          self.__picc_a = Fm175xxPiccMetaData()
  
          # self test
-@@ -962,6 +967,12 @@
+@@ -878,6 +912,7 @@
+             if (self.__self_test_stage == FM175XX_SELF_TEST_STAGE_READY):
+                 self.__card_info_read_flag = (1 << self.__self_test_channel)
+                 self.__card_info_clear_flag = 0
++                self._cancel_quiet_card_reads_except(self.__self_test_channel)
+                 retry_times_1 = self.__self_test_times
+                 retry_times_2 = 1
+                 retry_times_3 = 1
+@@ -896,6 +931,7 @@
+                             self.__card_info_clear_flag &= ~(1 << ch) & 0xFFFFFFFF
+                     continue
+ 
++                self._take_quiet_card_read(ch)
+                 card_op = FM175XX_CARD_INFO_READ
+                 card_op_result = FM175XX_ERR
+                 card_type = FM175XX_MIFARE_CARD_TYPE_UNKNOWN
+@@ -939,6 +975,12 @@
+                             card_op_result = FM175XX_CARD_ACTIVATE_ERR
+                             break
+ 
++                        if self._card_session_hooks:
++                            ret = self._run_card_session_hooks(ch)
++                            if (FM175XX_OK != ret):
++                                card_op_result = FM175XX_CARD_ACTIVATE_ERR
++                                break
++
+                         try:
+                             ikm = copy.copy(self.__picc_a.UID[0:4])
+                             ikm = bytearray(ikm)
+@@ -962,6 +1004,12 @@
                                                                     retry_times_3)
                              if (FM175XX_OK != ret.err_code):
                                  card_op_result = FM175XX_CARD_READ_ERR
@@ -35,7 +101,7 @@
                              else:
                                  card_data = ret.out_param[0:FM175XX_M1_CARD_EEPROM_SIZE]
                                  card_op_result = FM175XX_OK
-@@ -972,6 +983,16 @@
+@@ -972,6 +1020,16 @@
                                      self.__self_test_success_cnt += 1
                                      if (self.__card_info_deal_cb != None):
                                          self.__card_info_deal_cb(ch, card_op, card_op_result, card_type, card_data)
@@ -52,7 +118,24 @@
                          break
  
                      # halt a card
-@@ -1040,7 +1061,99 @@
+@@ -991,11 +1049,15 @@
+ 
+                 if (self.__self_test_stage == FM175XX_SELF_TEST_STAGE_DOING):
+                     self.__self_test_stage = FM175XX_SELF_TEST_STAGE_STOP
++                    self._deliver_quiet_card_read(ch, card_op_result, card_type, card_data)
+                 else:
+-                    if (self.__card_info_deal_cb != None):
++                    quiet_read_taken = self._deliver_quiet_card_read(ch, card_op_result, card_type, card_data)
++                    if (self.__card_info_deal_cb != None) and not quiet_read_taken:
+                         self.__card_info_deal_cb(ch, card_op, card_op_result, card_type, card_data)
+ 
+                 self.__card_info_read_flag &= ~(1 << ch) & 0xFFFFFFFF
++                if ch in self._quiet_card_reads:
++                    self.__card_info_read_flag |= (1 << ch)
+ 
+             if first_scan:
+                 self._first_scan_fail_fast = False
+@@ -1040,12 +1102,240 @@
                  raise TypeError()
          except Exception as e:
              logging.error("Param[cb] is not a callable function")
@@ -83,7 +166,25 @@
 +                return FM175XX_CARD_READ_ERR, None
 +            results.extend(result.out_param.recv_buff[0:16])
 +        return FM175XX_OK, results
- 
++
++    def write_nfc_type2_pages(self, start_page, data, allow_protected_pages=False):
++        page_data = self._type2_page_data(start_page, data)
++        if page_data is None:
++            return FM175XX_PARAM_ERR, 0
++        last_user_page = self._type2_last_user_page()
++        if last_user_page is None:
++            return FM175XX_CARD_READ_ERR, 0
++        pages = range(start_page, start_page + len(page_data))
++        protected = [page for page in pages
++                     if not FM175XX_TYPE2_FIRST_USER_PAGE <= page <= last_user_page]
++        if protected and not allow_protected_pages:
++            return FM175XX_TYPE2_PAGE_PROTECTED, 0
++        for pages_written, page in enumerate(pages):
++            ret = self._write_type2_page(page, page_data[pages_written], page not in protected)
++            if ret != FM175XX_OK:
++                return ret, pages_written
++        return FM175XX_OK, len(page_data)
++
 +    def transceive(self, send_bytes, recv_max, send_crc=True, recv_crc=True, bits_to_send=0):
 +        cmd = Fm175xxCmdMetaData()
 +        cmd.send_crc_en = FM175XX_SET if send_crc else FM175XX_RESET
@@ -114,6 +215,34 @@
 +    def register_card_handler(self, claim, reader_fn):
 +        self._card_claim_handlers.append((claim, reader_fn))
 +
++    def register_card_session_hook(self, owner, session_hook):
++        self._card_session_hooks[owner] = session_hook
++
++    def unregister_card_session_hook(self, owner):
++        self._card_session_hooks.pop(owner, None)
++
++    def request_quiet_card_read(self, owner, channel, on_result, on_klipper_thread=False):
++        if self.card_read_pending(channel):
++            return False
++        self._quiet_card_reads[channel] = Fm175xxQuietCardRead(owner, on_result, on_klipper_thread)
++        self.__card_info_read_flag |= (1 << channel)
++        return True
+ 
++    def card_read_pending(self, channel):
++        return (self.__card_info_read_flag & (1 << channel)) != 0
++
++    def cancel_quiet_card_read(self, owner, channel):
++        with self._quiet_card_reads_lock:
++            quiet_read = self._quiet_card_reads.get(channel) or self._quiet_card_reads_in_pass.get(channel)
++        if quiet_read is None or quiet_read.owner != owner:
++            return False
++        return self._answer_quiet_card_read(channel, quiet_read,
++                                            FM175XX_QUIET_CARD_READ_CANCELLED,
++                                            FM175XX_MIFARE_CARD_TYPE_UNKNOWN, None)
++
++    def quiet_card_read_active(self, channel):
++        return channel in self._quiet_card_reads_in_pass
++
 +    def reactivate_card(self):
 +        self.__reader_a_init()
 +        self.__set_carrier_wave(FM175XX_CW_ENABLE)
@@ -130,6 +259,94 @@
 +                return FM175XX_CARD_READ_ERR, None
 +            data.extend(recv)
 +        return FM175XX_OK, data
++
++    def _type2_page_data(self, start_page, data):
++        try:
++            data_bytes = list(bytes(data))
++        except (TypeError, ValueError):
++            return None
++        if start_page < 0 or not data_bytes or len(data_bytes) % FM175XX_TYPE2_BYTES_PER_PAGE:
++            return None
++        return [data_bytes[offset:offset + FM175XX_TYPE2_BYTES_PER_PAGE]
++                for offset in range(0, len(data_bytes), FM175XX_TYPE2_BYTES_PER_PAGE)]
++
++    def _type2_last_user_page(self):
++        ret, header = self.read_nfc_type2_pages(FM175XX_TYPE2_CAPABILITY_CONTAINER, 1)
++        if ret != FM175XX_OK:
++            return None
++        data_area_bytes = header[FM175XX_TYPE2_CC_SIZE_BYTE] * FM175XX_TYPE2_CC_SIZE_UNIT
++        return FM175XX_TYPE2_FIRST_USER_PAGE + data_area_bytes // FM175XX_TYPE2_BYTES_PER_PAGE - 1
++
++    def _write_type2_page(self, page, page_bytes, read_back):
++        ret, ack = self.transceive([FM175XX_TYPE2_WRITE, page] + page_bytes, 1, recv_crc=False)
++        if ret != FM175XX_OK or len(ack) != 1 or (ack[0] & FM175XX_TYPE2_ACK_BITS) != FM175XX_TYPE2_WRITE_ACK:
++            logging.error("type 2 page %d: the tag did not acknowledge the write, ret = %d", page, ret)
++            return FM175XX_CARD_WRITE_ERR
++        if not read_back:
++            return FM175XX_OK
++        ret, written = self.read_nfc_type2_pages(page, 1)
++        if ret != FM175XX_OK or written[0:FM175XX_TYPE2_BYTES_PER_PAGE] != page_bytes:
++            logging.error("type 2 page %d: did not read back as written, ret = %d", page, ret)
++            return FM175XX_CARD_WRITE_ERR
++        return FM175XX_OK
++
++    def _run_card_session_hooks(self, channel):
++        for owner, session_hook in list(self._card_session_hooks.items()):
++            try:
++                session_hook(self, channel)
++            except Exception as hook_err:
++                logging.error("card session hook %s: %s", owner, hook_err)
++        return self._select_card_again(channel)
++
++    def _select_card_again(self, channel):
++        self.__set_carrier_wave(FM175XX_CW_DISABLE)
++        time.sleep(FM175XX_CARD_FIELD_RESET_SECONDS)
++        ret = self.reactivate_card()
++        if ret != FM175XX_OK:
++            logging.error("channel[%d]: card gone after the session hooks, ret = %d", channel, ret)
++        return ret
++
++    def _take_quiet_card_read(self, channel):
++        with self._quiet_card_reads_lock:
++            quiet_read = self._quiet_card_reads.pop(channel, None)
++            if quiet_read is not None:
++                self._quiet_card_reads_in_pass[channel] = quiet_read
++
++    def _deliver_quiet_card_read(self, channel, card_op_result, card_type, card_data):
++        quiet_read = self._quiet_card_reads_in_pass.pop(channel, None)
++        if quiet_read is None:
++            return False
++        self._answer_quiet_card_read(channel, quiet_read, card_op_result, card_type, card_data)
++        return True
++
++    def _cancel_quiet_card_read(self, channel, in_pass_too):
++        with self._quiet_card_reads_lock:
++            dropped = [self._quiet_card_reads.pop(channel, None)]
++            if in_pass_too:
++                dropped.append(self._quiet_card_reads_in_pass.pop(channel, None))
++        for quiet_read in dropped:
++            if quiet_read is not None:
++                self._answer_quiet_card_read(channel, quiet_read,
++                                             FM175XX_QUIET_CARD_READ_CANCELLED,
++                                             FM175XX_MIFARE_CARD_TYPE_UNKNOWN, None)
++
++    def _cancel_quiet_card_reads_except(self, channel):
++        for other in list(self._quiet_card_reads):
++            if other != channel:
++                self._cancel_quiet_card_read(other, in_pass_too=False)
++
++    def _answer_quiet_card_read(self, channel, quiet_read, card_op_result, card_type, card_data):
++        with self._quiet_card_reads_lock:
++            if quiet_read.answered:
++                return False
++            quiet_read.answered = True
++        answer = (channel, card_op_result, card_type, card_data)
++        if quiet_read.on_klipper_thread:
++            self.__reactor.register_async_callback(
++                lambda _eventtime: quiet_read.tell_owner(*answer))
++            return True
++        quiet_read.tell_owner(*answer)
++        return True
 +
 +    def _dispatch_card_claim(self):
 +        for claim, reader_fn in self._card_claim_handlers:
@@ -150,5 +367,12 @@
 +        return FM175XX_MIFARE_CARD_TYPE_M1_UID, uid, FM175XX_OK
 +
      def request_read_card_info(self, channel):
++        self._cancel_quiet_card_read(channel, in_pass_too=True)
          self.__card_info_clear_flag &= ~(1 << channel) & 0xFFFFFFFF
          self.__card_info_read_flag |= (1 << channel)
+ 
+     def request_clear_card_info(self, channel):
++        self._cancel_quiet_card_read(channel, in_pass_too=False)
+         self.__card_info_read_flag &= ~(1 << channel) & 0xFFFFFFFF
+         self.__card_info_clear_flag |= (1 << channel)
+ 
